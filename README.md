@@ -1,5 +1,7 @@
 # Mini4K Bridge — scripted control for the DJI Mini 4K (no SDK)
 
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/swiggis)
+
 A self-built Android app that talks to a **DJI Mini 4K** through the **DJI RC-N1C**
 controller over USB, without DJI's Mobile SDK and without the DJI Fly app. It adds the
 features DJI never gave this model: a live map, waypoint-style photo missions
@@ -290,6 +292,11 @@ A note on language: this documentation is in English; the app's interface is wri
 German and translated at display time (six languages, see above); the inline code comments
 are in German (my language). The protocol itself is
 documented in English in `docs/`.
+
+## Support
+
+If this project is useful to you, you can support my work on Ko-fi:
+[ko-fi.com/swiggis](https://ko-fi.com/swiggis)
 
 ## License and credits
 
