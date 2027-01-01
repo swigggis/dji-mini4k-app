@@ -65,10 +65,11 @@ your own aircraft, at your own risk.
 
 ## Status (be honest about what has actually flown)
 
-**All releases, v5.0 to v5.5, are tested and working.** The current release is **v6.0.1**: a
-new interface on top of the flight code of 5.5, which I left untouched (see
-[New in 6.0](#new-in-60)). 6.0.1 fixes a crash of 6.0 on phones, so do not use 6.0 itself.
-I have not flown 6.0 or 6.0.1 yet. What I checked so far, I checked on an
+**All releases, v5.0 to v5.5, are tested and working.** The current release is **v6.1**: the
+new interface of 6.0 on top of the flight code of 5.5 (see [New in 6.0](#new-in-60)), plus
+three small things I learned from the orbit flight of 1 Jan 2027 (see [New in 6.1](#new-in-61)).
+Do not use 6.0 itself, it crashes on phones at the start.
+I have not flown 6.0, 6.0.1 or 6.1 yet. What I checked so far, I checked on an
 Android in tablet and phone size with the built-in simulator; the release notes list it. If
 you want the last version I have flown myself, take v5.5.
 
@@ -220,6 +221,25 @@ limit, and sends you to DJI Fly — it does not defeat the gate. Once released, 
 - A "Measure" recorder button that logs everything but video, to tune the controllers
   against the real aircraft after a test flight.
 - STOP (hover, pilot takes over) and LAND actions; wind watchdog.
+
+### New in 6.1
+
+Three small things that come out of the [orbit flight check](#how-exact-was-that-orbit). The
+way the app flies is unchanged.
+
+- **Warnings before a photo mission starts.** The start question now tells me when the photo
+  format is 16:9 (4:3 uses the whole sensor) and when the exposure time is longer than 1/30 s
+  (the photos may be blurred). On that flight both were the case and I only saw it afterwards.
+- **Note for low missions.** Below 25 m the start question reminds me that the aircraft can
+  sink 1 to 2 m during a mission without the height readout showing it.
+- **The flight log now records where the camera points sideways.** The gimbal reports a yaw
+  angle next to its tilt. The app writes it into the log four times a second and at every
+  mission photo. I have not checked it against photos yet, so the app does not use it for
+  anything. The next photo flight will show whether it can be used to aim the camera better
+  at the start of an orbit.
+
+I have not flown 6.1. I checked it in the simulator: the start question with and without the
+warnings in three languages, the start from an upright phone, and the update from 6.0.1.
 
 ### New in 6.0
 

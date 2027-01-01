@@ -34,6 +34,11 @@ The lean pointed the same way all the time, which fits a steady wind. Wind speed
 3. **Do not trust the height to the metre.** According to the photos the aircraft sank 1–2 m per
    orbit while the barometer stayed level. Low orbits need spare clearance.
 
+Since app v6.1: points 2 and 3 are in the start question of a mission (a warning for 16:9 and
+for exposure times longer than 1/30 s, a note for missions below 25 m). For point 1 the app
+now writes the gimbal's yaw angle into the flight log, so the next photo flight can show what
+causes it. The camera aiming itself is unchanged.
+
 ## How it was measured
 
 - The camera positions come from a photogrammetric reconstruction (OpenDroneMap 3.5.6). All 96

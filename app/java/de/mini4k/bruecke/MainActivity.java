@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
     RundKnopf kMess, kScharf, kFlug, kVStick, kMission, kKamera; Ausloeser ausloeser; TextView kameraText, meldung, log; ScrollView logScroll;
     volatile int kameraModus=0; int reiter=-1; long filmAb=0; boolean stickSicht=false;              // Kamera: 0 Foto, 1 Video, 2 Reihe
     volatile double[][] missionPunkte=null; final java.util.List<Runnable> blattWerte=new java.util.ArrayList<>();
-    StickView padL, padR; Planer planer; Sicht sicht; Folgen folgen; Rahmen rahmen; RundKnopf kFolgen; /** Kameraneigung aus 04/05 in Grad, negativ = nach unten */ volatile double gimbal=0; volatile long gimbalMs=0, radMs=0;
+    StickView padL, padR; Planer planer; Sicht sicht; Folgen folgen; Rahmen rahmen; RundKnopf kFolgen; /** Kameraneigung aus 04/05 in Grad, negativ = nach unten */ volatile double gimbal=0; /** Gieren der Kamera aus 04/05 (Byte 4) als Kompasswinkel in Grad. Noch nicht gegen Fotos geprueft, steht deshalb nur im Protokoll. */ volatile double gimbalGier=Double.NaN; volatile long gimbalMs=0, radMs=0;
     Wasserwaage waage; Minikarte minikarte; boolean zeigeKarte=true, zeigeSoll=true, zeigeWaage=true; volatile boolean karteSichtbar=false;
     final Gimbal kipp=new Gimbal(new Gimbal.Draht(){ public void tempo(int v){ sende(APP,GIMBAL,0x00,0x04,0x0c,Gimbal.paket(v),null); } public double ist(){ return gimbal; } public long alter(){ return uhr()-gimbalMs; }
         public boolean verbunden(){ return linkAuf; } public boolean raedchen(){ return amRad(); } public void melde(String t){ sys(t); } });
@@ -324,7 +324,7 @@ public class MainActivity extends Activity {
     }
     private long flugLog=0;
     void sendeFlug(float[] w){ sende(APP,FC,0x00,0x03,0x8e,Steuerung.paket(w),null); long t=uhr(); if(t-flugLog>=250){ flugLog=t;
-        Protokoll.i(TAG,String.format(java.util.Locale.ROOT,"FLUG vor=%.2f rechts=%.2f hoch=%.2f gier=%.1f | kurs=%.1f vN=%.1f vO=%.1f vR=%.1f hoehe=%.1f modus=%d ctrlDev=%d punkt=%d%s",w[0],w[1],w[2],w[3],kurs,vNord,vOst,vRunter,hoehe,modus,ctrlDev,flieger.erreicht,flugOrt()+sicht.spurText())); } }
+        Protokoll.i(TAG,String.format(java.util.Locale.ROOT,"FLUG vor=%.2f rechts=%.2f hoch=%.2f gier=%.1f | kurs=%.1f vN=%.1f vO=%.1f vR=%.1f hoehe=%.1f modus=%d ctrlDev=%d punkt=%d gimbalGier=%.1f%s",w[0],w[1],w[2],w[3],kurs,vNord,vOst,vRunter,hoehe,modus,ctrlDev,flieger.erreicht,gimbalGier,flugOrt()+sicht.spurText())); } }
     /** Ort in Metern ab Startpunkt, damit im Protokoll keine Koordinaten stehen. */
     private String flugOrt(){ if(!heimOk||(heimLat==0&&heimLon==0)) return ""; double[] m=Flieger.meter(heimLat,heimLon,lat,lon); return String.format(java.util.Locale.ROOT," ost=%.1f nord=%.1f akku=%d sats=%d osdAlter=%d",m[0],m[1],akku,sats,uhr()-osdMs); }
     /** Spotlight (seit 5.4): Im Handflug mit den Bildschirmknueppeln haelt die App Drehung und Kamera auf dem angetippten Ziel; geflogen wird von Hand. Nach jedem App-Start aus. */
@@ -458,7 +458,7 @@ public class MainActivity extends Activity {
         public double la(){ return lat; } public double lo(){ return lon; } public double hoehe(){ return hoehe; } public double kurs(){ return kurs; } public double vNord(){ return vNord; } public double vOst(){ return vOst; } public double vHoch(){ return -vRunter; } public long sdFrei(){ return karteFrei; }
         public double drohneWeit(){ return freigabe.weit(uhr()); } public double drohneHoch(){ return freigabe.hoechst(uhr()); } public String abweisung(){ return freigabe.abweisung(uhr(),entfernung()); } public boolean schalter(){ return schalterEben(); }
         public double knueppel(){ return knueppelDa()?rcAusschlag:-1; } public double neigung(){ return gimbalDa()?gimbal:Double.NaN; } public void kamera(double g){ kipp.halte(g); } public boolean raedchen(){ return amRad(); }
-        public void foto(){ try{ befehle.execute(()->MainActivity.this.sende(APP,CAM,0x40,0x02,0x01,new byte[]{1},"MISSION FOTO")); }catch(java.util.concurrent.RejectedExecutionException e){} }
+        public void foto(){ Protokoll.i(TAG,String.format(java.util.Locale.ROOT,"MISSIONSFOTO punkt=%d kurs=%.1f gimbalGier=%.1f neigung=%.1f hoehe=%.1f",flieger.erreicht,kurs,gimbalGier,gimbal,hoehe)); try{ befehle.execute(()->MainActivity.this.sende(APP,CAM,0x40,0x02,0x01,new byte[]{1},"MISSION FOTO")); }catch(java.util.concurrent.RejectedExecutionException e){} }
         public void melde(String t){ sys(t); Protokoll.i(TAG,"FLIEGER "+t); } public void neu(){ ui.post(()->{ merkeMission(); zeige(); if(reiter==3&&!flieger.fliegt) blattAuf(3); }); }
         public void zurueck(boolean l){ final int h=halt; new Thread(()->{ if(l){ if(h==halt) ui.post(()->{ if(h==halt) landen(); }); return; }
             for(int v=0;v<5&&h==halt&&!joyStrom&&!flieger.fliegt&&linkAuf;v++) if(sendeMitAck(FC,0x40,0x03,0x80,new byte[]{2},"CLOSE_GS",1000)==0) return; if(h==halt&&linkAuf&&!joyStrom&&!flieger.fliegt) sys("Rückgabe nicht bestätigt: STOPP drücken"); },"flieger-zurueck").start(); } });
@@ -488,6 +488,9 @@ public class MainActivity extends Activity {
     private void holeMission(){ android.content.SharedPreferences p=getSharedPreferences("mission",0); String j=p.getString("json",null); if(j==null) return; int bis=p.getInt("erreicht",0); try { org.json.JSONObject m=new org.json.JSONObject(j); setzeMission(m); flieger.erreicht=Math.max(0,Math.min(bis,missionZahl())); merkeMission(); } catch(Exception e){ Protokoll.i(TAG,"MISSION verworfen: "+e.getMessage()); } }
 
     /** Mission oder Kreis selbst abfliegen: alles pruefen, nachfragen, dann losfliegen. */
+    /** Seit 6.1, aus der Auswertung des Kreisflugs vom 1.1.2027: Hinweise in der Startfrage zu Fotoformat, Belichtungszeit und Hoehe. Jede Zeile beginnt mit einem Umbruch, ohne Anlass kommt nichts. */
+    String missionsHinweise(Flieger.Auftrag a){ String h=""; if(a.foto&&kamera.da()){ if(kamera.verhaeltnis()==1) h+="\nAchtung: Fotoformat 16:9, mit 4:3 nutzt die Kamera den ganzen Sensor"; if(Kamera.sekunden(kamera.zeitReal())>1/30.0+1e-6) h+="\nAchtung: lange Belichtungszeit, die Fotos können verwackeln"; }
+        double tief=Double.MAX_VALUE; if(a.wp!=null) for(double[] w:a.wp) tief=Math.min(tief,w[2]); if(tief<25) h+="\nHinweis: Die Drohne kann während der Mission 1 bis 2 m absinken, ohne dass die Höhenanzeige es zeigt"; return h; }
     void missionStart(){
         if(missionJson==null){ sys("Erst eine Mission planen oder laden"); return; }
         if(!scharf){ sys("Erst entsichern: Schloss antippen"); return; }
@@ -504,7 +507,7 @@ public class MainActivity extends Activity {
             // Akku immer bis zum ersten Punkt und zurueck rechnen, auch das Steigen: Am 29.12.2026 war er nach dem Steigen auf 109 m leer, ohne einen einzigen Punkt
             double oben=Math.max(hoehe,z.getDouble(kreis?"hoehe_m":"hoehe")), v=e[0]>Flieger.WEIT?Math.max(a.tempo,Flieger.REISE):a.tempo; float[] r=new float[]{e[0]+(float)Math.max(0,entfernung())}; if(a.heim!=null) android.location.Location.distanceBetween(a.heim[0],a.heim[1],z.getDouble("lat"),z.getDouble("lon"),r); int fern=Reserve.fuerAnflug(e[0],v,oben-hoehe,r[0],oben); if(akku<fern){ sys("Akku reicht nicht bis zum ersten Punkt ("+weit(e[0])+" weit, "+Math.round(oben)+" m hoch) und zurück: "+akku+" %, nötig sind "+fern+" %"); return; }
             final boolean video=!a.foto&&missionJson.optBoolean("video"); String film=!video?"":filmt?"\nEs läuft schon eine Aufnahme: Sie bleibt an, die App beendet sie nicht.":(kreis?"\nVideo: Die Aufnahme läuft, bis du STOPP drückst.":"\nVideo: Die Aufnahme läuft vom ersten bis zum letzten Punkt.")+(karteFrei>=0&&karteFrei<1000?"\nAchtung: Auf der SD-Karte ist kaum noch Platz.":"");
-            int fotos=!a.foto?0:(a.wp.length-ab)*(!a.schraeg?1:a.senkrecht?5:4); String platz=fotosFrei>=0&&fotos>fotosFrei?"\nAchtung: Es kommen noch "+fotos+" Fotos, auf die SD-Karte passen "+fotosFrei:""; if(video) platz=film;
+            int fotos=!a.foto?0:(a.wp.length-ab)*(!a.schraeg?1:a.senkrecht?5:4); String platz=fotosFrei>=0&&fotos>fotosFrei?"\nAchtung: Es kommen noch "+fotos+" Fotos, auf die SD-Karte passen "+fotosFrei:""; if(video) platz=film; platz+=missionsHinweise(a);
             frage(ab>0?"Mission fortsetzen?":"Mission starten?",missionInfo+"\n"+(kreis?"Mittelpunkt: ":ab>0?"Weiter ab Punkt "+(ab+1)+": ":"Erster Punkt: ")+weit(e[0])+" entfernt"+(e[0]>Flieger.WEIT?", etwa "+Math.max(1,Math.round(e[0]/v/60))+" min":"")+"\nAkku "+akku+" %, "+sats+" Satelliten"+(!kreis&&endeCode(missionJson.optString("ende","gohome"))==1&&!heimOk?"\nStartpunkt unbekannt: bleibt am letzten Punkt stehen":"")+platz+"\n\n"+(a.poi!=null?"Die App richtet Drohne und Kamera auf den Blickpunkt.":!stellt?"Kamera am Rad eingestellt?":!a.foto?(Double.isNaN(a.ruhe)?"Die App stellt die Kamera an den Punkten mit eigener Neigung.":"Die App hält die Kamera auf "+Plan.neigung(a.ruhe)+"."):"Die App stellt die Kamera: beim Foto "+Plan.neigung(a.neigung)+(a.senkrecht?" und senkrecht":"")+", sonst "+Plan.neigung(a.ruhe)+".")+" Weg frei von Bäumen und Leitungen?"+(e[0]>500?" So weit weg siehst du die Drohne kaum. Die Höhe zählt ab dem Startpunkt, nicht über dem Gelände dort.":"")+"\n"+(knueppelDa()?"Abbrechen: STOPP oder einen Knüppel am Controller bewegen.":"Abbrechen: STOPP. Der Controller meldet seine Knüppel nicht, sie brechen nicht ab!"),"Zum Losfliegen halten",()->missionLos());
         } catch(Exception x){ sys("Mission-Fehler: "+x.getMessage()); }
     }
@@ -637,7 +640,7 @@ public class MainActivity extends Activity {
             sicht.telemetrie();
             long jetzt = uhr();
             if (jetzt-lastKursLog > (motoren?250:5000)) { lastKursLog = jetzt;
-                Protokoll.i(TAG, String.format(java.util.Locale.ROOT, "KURS %.1f vN=%.1f vO=%.1f hoehe=%.1f motoren=%b", kurs, vNord, vOst, hoehe, motoren)); }
+                Protokoll.i(TAG, String.format(java.util.Locale.ROOT, "KURS %.1f vN=%.1f vO=%.1f hoehe=%.1f motoren=%b gimbalGier=%.1f", kurs, vNord, vOst, hoehe, motoren, gimbalGier)); }
             int aktion = p.daten[37]&0xff;
             if (modus!=lastModus || startFail!=lastFail || sw!=lastStatus || ctrlDev!=lastCtrlDev) {
                 lastModus=modus; lastFail=startFail; lastStatus=sw; lastCtrlDev=ctrlDev;
@@ -681,7 +684,7 @@ public class MainActivity extends Activity {
         else if(k==0x0936 && d.length==4){ float v=java.nio.ByteBuffer.wrap(d).order(java.nio.ByteOrder.LITTLE_ENDIAN).getFloat(); if(v>0.01f&&v<100){ rate=v; rateMs=t; } }
         else if(p.set==6 && k!=0x0605 && k!=0x061e && rcArten.add(p.id)) Protokoll.i(TAG,"CONTROLLER "+h2(p.set)+"/"+h2(p.id)+" d="+Duml.hex(d,20));
         else if(k==0x0605 && d.length>=8){ int g=0; for(int i=0;i<4;i++) g=Math.max(g,Math.abs(((d[2*i]&0xff)|((d[2*i+1]&0xff)<<8))-1024)); rcAusschlag=g/660.0; if(d.length>=10&&Math.abs(((d[8]&0xff)|((d[9]&0xff)<<8))-1024)>40) radMs=t; if(rcKnueppelMs==0) Protokoll.i(TAG,"KNUEPPEL 06/05 kommt an"); rcKnueppelMs=t; }
-        else if(k==0x0405 && d.length>=6){ double g=i16(d,0)/10.0; if(Math.abs(g)<=95){ gimbal=g; gimbalMs=t; if(sicht!=null) sicht.kippt(); } }      // nach einem Akkuwechsel kommen kurz unmoegliche Werte bis 175 Grad
+        else if(k==0x0405 && d.length>=6){ double g=i16(d,0)/10.0; if(Math.abs(g)<=95){ gimbal=g; gimbalMs=t; gimbalGier=i16(d,4)/10.0; if(sicht!=null) sicht.kippt(); } }      // nach einem Akkuwechsel kommen kurz unmoegliche Werte bis 175 Grad
         else if(k==0x061e && d.length>=5){ rcAkku=d[4]&0xff; rcAkkuMs=t; }
         else if(k==0x0719 && d.length>=3 && d[1]>='A' && d[1]<='Z' && d[2]>='A' && d[2]<='Z') land=""+(char)d[1]+(char)d[2];
         else if(k==0x0344 && d.length>=22){ java.nio.ByteBuffer q=java.nio.ByteBuffer.wrap(d).order(java.nio.ByteOrder.LITTLE_ENDIAN);
