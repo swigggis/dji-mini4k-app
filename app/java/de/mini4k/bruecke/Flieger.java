@@ -13,6 +13,7 @@ final class Flieger {
         /** Kameraneigung in Grad, negativ = nach unten, NaN = keine frische Meldung. */ default double neigung(){ return Double.NaN; }
         /** Kamera auf diese Neigung fahren; darf jeden Takt gerufen werden. */ default void kamera(double grad){} /** Dreht der Pilot gerade am Kamera-Raedchen? */ default boolean raedchen(){ return false; }
         /** Was die Drohne selbst zulaesst: Umkreis um den Startpunkt, in dem sie die App annimmt, und Hoehe (m). Siehe Freigabe. */ default double drohneWeit(){ return 1e9; } default double drohneHoch(){ return 1e9; }
+        /** Abstand zum Boden laut Bodensensor in m, NaN = meldet gerade nichts (zu hoch oder nichts erkannt). */ default double boden(){ return Double.NaN; }
         /** Warum die Drohne die App nicht annimmt, soweit sie es meldet, sonst null. */ default String abweisung(){ return null; } /** Wurde gerade der Schalter C/N/S am Controller umgelegt? Dabei nimmt die Drohne der App die Steuerung ab. */ default boolean schalter(){ return false; }
         void foto(); void melde(String t); void neu(); /** Steuerung an den Controller zurueckgeben, danach auf Wunsch landen. */ void zurueck(boolean landen); }
     static final class Auftrag { double[][] wp; /* Breite, Laenge, Hoehe, Blick (NaN = Flugrichtung) */ boolean foto; double tempo=4; int ende=0; /* 0 schweben, 1 zum Startpunkt, 2 landen */
@@ -24,8 +25,13 @@ final class Flieger {
     interface Programm { /** Wunsch {Ost, Nord, hoch in m/s, Drehen in Grad/s} oder null = fertig. */ double[] schritt(Lage l); Grenzen grenzen(); /** Schlussmeldung */ String text(); boolean landen(); /** Der Rueckweg selbst darf auch unter der Akku-Reserve fliegen. */ default boolean heimweg(){ return false; }
         /** Darf das Programm an der Grenze stehen bleiben und warten (Verfolgung: Das Ziel kommt vielleicht zurueck)? Alle anderen kaemen nie an. */ default boolean wartet(){ return false; } }
     /** Ort in Metern gegen den Startort des Programms, x = Ost, y = Nord, auf jetzt hochgerechnet; hx/hy = Startpunkt der Drohne. */
-    static final class Lage { long t,osd; /** ungerechnet, Stand osd */ double rx,ry,rh; double dt,x,y,h,kurs,vo,vn,vh,hx,hy; int akku; boolean heim; double la0,lo0; }
-    static final class Grenzen { double tempo=5, beschl=ANFAHR, bremse=2.5, gier=45, hMin=2, hMax=60, weit=200; }
+    static final class Lage { long t,osd; /** ungerechnet, Stand osd */ double rx,ry,rh; double dt,x,y,h,kurs,vo,vn,vh,hx,hy; int akku; boolean heim; double la0,lo0; /** Tiefflug: h ist die Hoehe ueber dem Boden laut Sensor, und er meldet sich. */ boolean boden; /** So schnell kommt der Boden naeher (m/s, nie negativ): ansteigendes Gelaende. */ double bodenSteigt; }
+    static final class Grenzen { double tempo=5, beschl=ANFAHR, bremse=2.5, gier=45, hMin=2, hMax=60, weit=200; /** Tiefflug (seit 6.1, zweiter Bau): Hoehe nach dem Bodensensor statt nach dem Barometer, bis TIEF_MIN hinunter, solange er sich meldet. */ boolean tief=false; }
+    /** Tiefflug: tiefer geht es nie (m ueber dem Boden); so lange darf der Sensor schweigen (ms); mehr kann das Barometer nicht danebenliegen (m). */ static final double TIEF_MIN=0.5, BODEN_FEHL=5; static final long BODEN_MS=800;
+    private double bVers=Double.NaN, bAlt=Double.NaN, bRate=0; private long bMs=0, bOsd=0;
+    /** Hoehe im Tiefflug: Barometer plus Abweichung zum Bodensensor. Kommt der Boden naeher, gilt das sofort; faellt er ab, nur langsam, damit eine Mulde oder ein Fehlwert die Drohne nicht hinunterzieht. */
+    private void bodenLage(Lage l,Grenzen g,long t,double dt){ l.boden=false; l.bodenSteigt=0; if(!g.tief){ bVers=bAlt=Double.NaN; bMs=bOsd=0; bRate=0; return; } double o=d.boden()-d.hoehe(); long os=d.osdMs(); if(!Double.isNaN(o)&&o<BODEN_FEHL){ if(os!=bOsd){ if(!Double.isNaN(bAlt)&&os-bOsd<400) bRate+=(grenz(-(o-bAlt)/Math.max(0.05,(os-bOsd)/1000.0),3)-bRate)*0.3; else bRate=0; bAlt=o; bOsd=os; } bVers=Double.isNaN(bVers)||o<bVers?o:Math.min(o,bVers+0.5*dt); bMs=t; }
+        l.boden=bMs>0&&t-bMs<=BODEN_MS; if(l.boden) l.bodenSteigt=Math.max(0,bRate); if(!Double.isNaN(bVers)){ l.h+=bVers; l.rh+=bVers; } }
 
     static final int MAX=999, AKKU_START=8, SATS_MIN=7, JOYSTICK=17;
     /** Akku-Stopp fuer den AUTOMATISCHEN Flug (Mission/Verfolgung), vom Nutzer einstellbar 5..50 %, Standard 30. Handflug begrenzt die App nicht. */ static volatile int AKKU_MIN=30;
@@ -155,14 +161,14 @@ final class Flieger {
     /** Ein Schritt eines freien Programms: Wunsch holen, dann Tempo, Hoehe und Entfernung begrenzen. */
     private float[] frei(long t,double dt,double alt,double vn,double vo,double vh){
         Lage l=lage; double[] p=meter(bezug[0],bezug[1],d.la(),d.lo()); l.t=t; l.dt=dt; l.osd=d.osdMs(); l.rx=p[0]; l.ry=p[1]; l.rh=d.hoehe(); l.x=p[0]+vo*alt; l.y=p[1]+vn*alt; l.h=d.hoehe()+vh*alt; l.kurs=d.kurs(); l.vo=vo; l.vn=vn; l.vh=vh; l.hx=heim[0]; l.hy=heim[1]; l.akku=d.akku(); l.la0=bezug[0]; l.lo0=bezug[1];
-        Grenzen g=prog.grenzen(); double weit=Math.hypot(l.x-l.hx,l.y-l.hy); int noetig=Reserve.noetig(weit,l.h);
+        Grenzen g=prog.grenzen(); bodenLage(l,g,t,dt); double weit=Math.hypot(l.x-l.hx,l.y-l.hy); int noetig=Reserve.noetig(weit,l.h);
         if(l.akku<=noetig&&!prog.heimweg()){ bremse("Akku "+l.akku+" %: reicht nur noch für den Rückweg ("+noetig+" %). Angehalten, bitte zurückfliegen",false); return NULL; }
         double[] w; try{ w=prog.schritt(l); }catch(RuntimeException e){ bremse("Fehler im Programm ("+e+"): angehalten",false); return NULL; } if(w==null){ bremse(prog.text(),prog.landen()); return NULL; }
         for(double q:w) if(Double.isNaN(q)||Double.isInfinite(q)){ bremse("Rechenfehler im Programm: angehalten",false); return NULL; }
         double wx=w[0], wy=w[1], wz=w[2], v=Math.hypot(wx,wy), vm=Math.min(V_MAX,geprueft?Math.max(0,g.tempo):Math.min(V_PROBE,g.tempo)); if(v>vm&&v>0){ wx*=vm/v; wy*=vm/v; }
         double gw=Math.min(g.weit,d.drohneWeit()), gh=Math.min(Math.min(grenze(),g.hMax),d.drohneHoch()); int fest=0;       // was die Drohne selbst nicht zulaesst, wird gar nicht erst versucht
-        double hoch=gh-0.5-l.h-Math.max(0,l.vh)*0.5, tief=l.h-Math.min(g.hMin,g.hMax-1)-0.4+Math.min(0,l.vh)*0.5;            // Hoehe: vor der Grenze langsamer werden, ausserhalb zurueck
-        double wh=wz; wz=Math.min(wz,hoch>0?Math.sqrt(1.2*hoch):Math.max(-SINKEN,hoch)); if(wh>0.1&&wz<wh&&hoch<0.5&&l.vh<0.3*wh) fest=2; wz=Math.max(wz,tief>0?-Math.sqrt(1.2*tief):Math.min(1,-tief));
+        double hoch=gh-0.5-Math.max(l.h,d.hoehe()+vh*alt)-Math.max(0,l.vh)*0.5, tief=l.h-Math.min(g.tief&&l.boden?TIEF_MIN:g.hMin,g.hMax-1)-0.4+Math.min(0,l.vh)*0.5;            // Hoehe: vor der Grenze langsamer werden, ausserhalb zurueck
+        double wh=wz; wz=Math.min(wz,hoch>0?Math.sqrt(1.2*hoch):Math.max(-SINKEN,hoch)); if(wh>0.1&&wz<wh&&hoch<0.5&&l.vh<0.3*wh) fest=2; wz=Math.max(wz,tief>0?-Math.sqrt(1.2*tief):Math.min(1,-tief)); if(g.tief&&l.h<4) wz=Math.max(wz,-0.5);
         // Zaun: Wo kaeme die Drohne mit diesem Wunsch zum Stehen? Liegt das draussen, dann auf den naechsten Punkt am Rand zu und nur so schnell, dass sie dort steht. So gleitet sie am Rand entlang, statt im Bogen hinausgetragen zu werden.
         zaun=false; if(weit>0.1){ double R=gw-3, ux=(l.x-l.hx)/weit, uy=(l.y-l.hy)/weit, va=vo*ux+vn*uy, kx=l.x-l.hx+(va>0?vo*0.6:0), ky=l.y-l.hy+(va>0?vn*0.6:0), kr=Math.hypot(kx,ky), s=Math.hypot(wx,wy), ax=wx, ay=wy;
             if(kr<R){ if(s>0.01){ double hw=s*s/1.4, qx=kx+wx/s*hw, qy=ky+wy/s*hw, q=Math.hypot(qx,qy); if(q>R){ double zx=qx*R/q-kx, zy=qy*R/q-ky, z=Math.hypot(zx,zy), f=z<0.01?0:Math.min(s,Math.sqrt(1.4*z))/z; wx=zx*f; wy=zy*f; } } }

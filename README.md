@@ -236,8 +236,44 @@ way the app flies is unchanged.
   anything. The next photo flight will show whether it can be used to aim the camera better
   at the start of an orbit.
 
+#### Added in the second build of 6.1: low flight (not flown yet)
+
+Someone on Reddit asked whether the drone can follow at 1 m height. Until now 3 m was the
+lowest. The Mini 4K has a sensor that looks down and reports the distance to the ground, so
+I added this, behind two warnings.
+
+- **Switch "Low flight from 1 m"** in the follow sheet. It is off by default, it is never
+  saved, and it is off again after the app is closed. To turn it on I have to hold the
+  button under a warning.
+- **The height comes from the ground sensor**, not from the barometer. The sensor reports up
+  to about 10 m. When it reports nothing, the drone climbs to 3 m. When the ground rises,
+  the drone climbs ahead of it. Below 4 m it sinks at 0.5 m/s at most. The speed limit in
+  low flight is 4 m/s.
+- **The sensor only looks down.** The drone does not see fences, bushes, people or animals.
+  Over water, tall grass and snow the sensor can be wrong. Use it over an open field with
+  short grass only.
+- **More distance, because the height no longer protects the person.** In low flight the app
+  sets at least 9 m distance and backs off below 6 m.
+- **Switch "Smaller distance"** takes that extra margin away, down to 6 m distance and 4 m
+  minimum distance, never less. It needs a second warning that I have to hold.
+
+What my simulation showed, with a person who suddenly stops, turns around or runs at the
+drone, in 600 runs per case. With the drone model I measured on my Mini 4K: the drone never
+came lower than 0.69 m above the ground. With the extra margin it came closer than 4 m to
+the person in 8 of 2400 runs and never closer than 3 m. With "Smaller distance" it came
+closer than 2 m in 7 of 1200 runs, the closest was 1.27 m. With my older, more sluggish
+drone model the numbers are worse: 0.43 m above rising ground, and with "Smaller distance"
+closer than 1 m in 9 of 1200 runs, down to contact. A simulation is not a flight. I have
+not flown this, so treat it as untested.
+
 I have flown 6.1. Before the release I checked it in the simulator: the start question with and without the
 warnings in three languages, the start from an upright phone, and the update from 6.0.1.
+
+**Low flight came into 6.1 afterwards and is not flown yet.** On the evening of 1 Jan 2027 I
+replaced the 6.1 download with a second build (version code 29) that adds following down to
+1 m above the ground. It is off until I switch it on and hold a warning. With it off, the
+app flies as in the build I flew: my flight simulation gives the same numbers as before. The
+first build is still on the release page as `mini4k-bruecke-6.1-first-build.apk`.
 
 ### New in 6.0
 

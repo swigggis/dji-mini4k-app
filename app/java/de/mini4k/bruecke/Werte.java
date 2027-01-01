@@ -13,7 +13,7 @@ final class Werte {
     static final String[] JANEIN={"Aus","An"};
     static final Wert[] ALLE={
         new Wert("Folgen","abstand","Abstand","m",4,60,1,12,true,"Waagerechter Abstand zum Ziel."),
-        new Wert("Folgen","hoehe","Höhe","m",2,60,1,6,true,"Höhe über dem Startpunkt der Drohne."),
+        new Wert("Folgen","hoehe","Höhe","m",1,60,1,6,true,"Höhe über dem Startpunkt der Drohne. Unter 3 m geht es nur im Tiefflug."),
         new Wert("Folgen","tempo","Höchsttempo","m/s",1,10,0.5,5,true,"Schneller fliegt die Verfolgung nie. Gehen 1,5 – Laufen 4 – Rad 7."),
         new Wert("Folgen","kamerafolgt","Kamera folgt","",0,1,1,1,true,"An: Die Kamera kippt mit und hält das Ziel auf der gewünschten Bildhöhe, die Drohne hält Abstand und Höhe. Drehen am Rädchen geht vor. Aus: Die Kamera bleibt, wie sie steht.",JANEIN),
         new Wert("Folgen","sanft","Glättung","%",0,100,10,50,true,"Mehr = weicher, reagiert aber später."),
@@ -65,6 +65,11 @@ final class Werte {
     static Wert finde(String id){ for(Wert w:ALLE) if(w.id.equals(id)) return w; throw new IllegalArgumentException(id); }
 
     private final Map<String,Double> v=new LinkedHashMap<>();
+    /** Tiefflug beim Folgen, hoechstens so schnell (m/s); ohne Bodensensor mindestens so hoch (m). */ static final double TIEF_TEMPO=4, OHNE_BODEN=3;
+    /** Tiefflug: vom Piloten bestaetigt, wird nie gespeichert und ist nach jedem Start der App aus. */ volatile boolean tief=false; synchronized void setzeTief(boolean an){ tief=an; if(!an) nah=false; passeAn(""); }
+    /** Im Tiefflug der eingestellte Abstand ohne Zuschlag: nur nach eigener gehaltener Warnung, nie gespeichert, mit dem Tiefflug wieder aus. */ volatile boolean nah=false; void setzeNah(boolean an){ nah=an&&tief; }
+    /** Mindestabstand, der gerade gilt. Im Tiefflug fehlt die Hoehe als Schutz und die Entfernung ist schlechter zu schaetzen: 2 m mehr, nie unter 6 m. Mit "nah" ohne den Zuschlag, aber nie unter 4 m: darunter beruehrte die Drohne in der Simulation die Person. */ double schutz(){ double m=g("minabstand"); return tief?Math.max(4,m)+(nah?0:2):m; }
+    /** Abstand, der gerade gilt: im Tiefflug mindestens 3 m ueber dem Mindestabstand. */ double abstandGilt(){ double a=g("abstand"); return tief?Math.max(a,schutz()+(nah?2:3)):a; }
     Werte(){ zurueck(); }
     synchronized void zurueck(){ for(Wert w:ALLE) v.put(w.id,w.vorgabe); }
     synchronized double g(String id){ Double x=v.get(id); if(x==null) throw new IllegalArgumentException(id); return x; }
@@ -73,7 +78,7 @@ final class Werte {
     /** Werte, die einander widersprechen: der zuletzt geaenderte gewinnt, der andere rueckt nach. Sicherheitswerte geben dabei nie nach. */
     private void passeAn(String id){
         double minA=v.get("minabstand"), minH=v.get("minhoehe"), maxH=v.get("maxhoehe"); if(maxH<minH+3){ maxH=Math.min(118,minH+3); v.put("maxhoehe",maxH); }
-        if(v.get("abstand")<minA+1) v.put("abstand",minA+1); if(v.get("hoehe")<minH+0.5) v.put("hoehe",Math.ceil(minH+0.5)); if(v.get("hoehe")>maxH-1) v.put("hoehe",Math.floor(maxH-1)); }
+        if(v.get("abstand")<minA+1) v.put("abstand",minA+1); if(!tief&&v.get("hoehe")<minH+0.5) v.put("hoehe",Math.ceil(minH+0.5)); if(v.get("hoehe")>maxH-1) v.put("hoehe",Math.floor(maxH-1)); }
     synchronized String alsText(){ StringBuilder b=new StringBuilder(); for(Map.Entry<String,Double> e:v.entrySet()) b.append(e.getKey()).append('=').append(e.getValue()).append(';'); return b.toString(); }
     synchronized void ausText(String s){ zurueck(); if(s==null) return; for(String t:s.split(";")){ int i=t.indexOf('='); if(i<1) continue; String k=t.substring(0,i); if(!v.containsKey(k)) continue; try{ double x=Double.parseDouble(t.substring(i+1)); if(!Double.isInfinite(x)) v.put(k,finde(k).fest(x)); }catch(NumberFormatException e){} } if(!s.contains("kamerafolgt=")&&v.get("verzug")==250) v.put("verzug",finde("verzug").vorgabe);       // bis 4.8 war die Vorgabe nur geschaetzt
         passeAn(""); }

@@ -38,7 +38,7 @@ final class Verfolger implements Flieger.Programm {
         kamera=kamSoll; w.kamera(kamSoll,kamRate); }
 
     boolean kurzvideo(){ return art>=WEGFLUG; }
-    public Flieger.Grenzen grenzen(){ if(danachLaeuft) return danach.grenzen(); gr.tempo=Math.max(kurzvideo()?e.g("kvtempo"):0,e.g("tempo")); gr.beschl=e.g("beschl"); gr.bremse=e.g("bremse"); gr.gier=e.g("gier"); gr.hMin=e.g("minhoehe"); gr.hMax=e.g("maxhoehe"); gr.weit=e.g("weit"); return gr; }
+    public Flieger.Grenzen grenzen(){ if(danachLaeuft) return danach.grenzen(); gr.tempo=Math.max(kurzvideo()?e.g("kvtempo"):0,e.g("tempo")); gr.beschl=e.g("beschl"); gr.bremse=e.g("bremse"); gr.gier=e.g("gier"); gr.hMin=e.g("minhoehe"); gr.hMax=e.g("maxhoehe"); gr.weit=e.g("weit"); gr.tief=e.tief&&!kurzvideo(); if(gr.tief) gr.tempo=Math.min(gr.tempo,Werte.TIEF_TEMPO); return gr; }
     /** An der Entfernungs- oder Hoehengrenze auf das Ziel warten; Kurzvideos und der Rueckweg kaemen nie an. */ public boolean wartet(){ return !danachLaeuft&&!kurzvideo(); }
     public String text(){ return danachLaeuft?danach.text():schluss; } public boolean landen(){ return false; }
 
@@ -76,7 +76,7 @@ final class Verfolger implements Flieger.Programm {
         anzeige=Spuren.VERFOLGT; if(kf) fuehre(l,now,fotoPause,false);
         // ---- Lage zum Ziel ----
         double[] z=ort.bei(now+0.25); double dx=l.x+l.vo*0.25-z[0], dy=l.y+l.vn*0.25-z[1], r=Math.max(0.1,Math.hypot(dx,dy)), ux=dx/r, uy=dy/r, a=Math.toDegrees(Math.atan2(dx,dy)), tv=Math.hypot(z[2],z[3]), H=ort.groesse>0?ort.groesse:1; abstand=r;
-        tvRuhig+=(tv-tvRuhig)*Math.min(1,l.dt/(tv>tvRuhig?2:6)); double s=e.g("sanft")/100, tempo=grenzen().tempo, kr=KF*(0.62-0.2*s), R=e.g("abstand"), hs=e.g("hoehe"), halb=Math.toDegrees(Math.atan(ort.ty())), nei=w.neigung(), unt=kf?UNTER:nei+0.8*halb; final boolean rutscht=kf||nei+halb<80;       // unt = steilster Blick, bei dem das Ziel sicher im Bild bleibt
+        tvRuhig+=(tv-tvRuhig)*Math.min(1,l.dt/(tv>tvRuhig?2:6)); double s=e.g("sanft")/100, tempo=grenzen().tempo, kr=KF*(0.62-0.2*s), R=gr.tief?e.abstandGilt():e.g("abstand"), hs=e.g("hoehe"), halb=Math.toDegrees(Math.atan(ort.ty())), nei=w.neigung(), unt=kf?UNTER:nei+0.8*halb; final boolean rutscht=kf||nei+halb<80;       // unt = steilster Blick, bei dem das Ziel sicher im Bild bleibt
         if(Double.isNaN(aSoll)){ aSoll=a; r0=r; h0=l.h; a0=a; nei0=kf?winkel(l.h-H/2,r):nei; winkelAlt=a; gedreht=0; kvS=0; spin=e.an("kreisrichtung")?1:-1; }
         double folge=Math.max(0,Math.min(1,(tv-0.25)/0.35)), fx=z[2]*folge, fy=z[3]*folge; if(tv>0.7){ if(schnellSeit==0) schnellSeit=l.t; } else if(tv<0.45) schnellSeit=0; boolean unterwegs=schnellSeit>0&&l.t-schnellSeit>800; double zk=Math.toDegrees(Math.atan2(z[2],z[3]));
         if(!kf) nei0=nei; gedreht+=Flieger.diff(a,winkelAlt)*spin; winkelAlt=a; double vt=0, kt=e.g("kvtempo"), weite=e.g("kvweite"); boolean still=false; double hz=0;
@@ -95,7 +95,7 @@ final class Verfolger implements Flieger.Programm {
         // ---- Bei fester Kameraneigung nur so nah oder weit, dass das Ziel im Bild bleibt. Folgt die Kamera, gilt der eingestellte Abstand, nur nicht fast senkrecht ueber dem Ziel ----
         double hz2=Math.max(0.3,l.h-H/2); if(!still){ if(!kf&&e.an("bildfuehrt")&&!kurzvideo()&&nei>6) R=hz2/Math.tan(Math.toRadians(Math.max(3,Math.min(85,nei+Math.toDegrees(Math.atan(e.g("bildy")/50*ort.ty())))))); double nah=hz2/Math.tan(Math.toRadians(kf?STEIL:Math.min(86,nei+0.72*halb))), un=nei-0.72*halb, fern=!kf&&un>1.5?hz2/Math.tan(Math.toRadians(un)):1e9; R=Math.max(nah,Math.min(fern,R));
             if(!kurzvideo()&&e.an("tempoabstand")&&rutscht){ double v=Math.min(tempo,tvRuhig); R=Math.max(R,Math.min(fern,hz2/Math.tan(Math.toRadians(unt))+0.5+1.1*v+v*v/6)); } }       // Anhalteweg: bleibt das Ziel ploetzlich stehen, darf es nicht unter der Drohne verschwinden
-        double hSoll=still?haltH:hs, wz=still?0:0.7*(hSoll-l.h)+hz; if(!still) wz=Flieger.grenz(wz,kurzvideo()?1.8:1.2+0.5*(1-s));
+        ohneBoden=gr.tief&&!l.boden; if(ohneBoden) hs=Math.max(hs,Werte.OHNE_BODEN); double hSoll=still?haltH:hs, wz=still?0:(gr.tief&&l.h<hSoll?2.5:0.7)*(hSoll-l.h)+hz; if(!still) wz=Flieger.grenz(wz,kurzvideo()?1.8:1.2+0.5*(1-s)); if(!still&&gr.tief&&l.bodenSteigt>0.15) wz=Math.max(wz,0)+l.bodenSteigt;
         // ---- Tempo: Ziel mitnehmen + Abstand + Winkel ----
         double fehl=R-r, vr=kr*fehl, vb=Math.sqrt(2*0.6*Math.abs(fehl)); vr=Flieger.grenz(vr,Math.min(vb,Math.max(1.5,tempo*0.6))); if(art!=KREIS&&art!=RUNDE&&art!=SPIRALE&&art!=BUMERANG&&art!=KREISFOTOS){ double dw=Flieger.diff(aSoll,a); vt=Flieger.grenz(KT*0.55*Math.toRadians(dw)*r,Math.max(1,tempo*0.7))*Math.max(0,Math.min(1,(2.4-r/Math.max(1,R))/0.8)); }       // weit zurueckgefallen: erst aufholen, dann den Winkel einnehmen
         double wx=0, wy=0; if(!still){ double vq=Math.hypot(vr,vt), rest=Math.max(1,tempo); if(vq>rest){ vr*=rest/vq; vt*=rest/vq; } wx=fx+vr*ux; wy=fy+vr*uy; double v=Math.hypot(wx,wy); if(v>tempo){ wx*=tempo/v; wy*=tempo/v; vt=0; }       // Reicht das Tempo nicht fuer alles: erst mithalten und Abstand, was uebrig ist fuer den Winkel
@@ -111,13 +111,14 @@ final class Verfolger implements Flieger.Programm {
         // ---- Glaetten und bei alterndem Bild ausblenden ----
         double f=l.dt/(l.dt+(eng?0.05:0.08+0.5*s)); sx+=(wx-sx)*f; sy+=(wy-sy)*f; sz+=(wz-sz)*Math.min(1,l.dt/0.3); wx=sx*mut; wy=sy*mut; wz=sz*mut;
         // ---- Mindestabstand (Luftlinie): Annaeherung begrenzen, notfalls zurueck und nach oben ----
-        weicht=eng; double ac=eng||(z[2]*ux+z[3]*uy>0.8&&wx*ux+wy*uy>0.5)?2.5:gr.beschl; if(!still){ double mind=e.g("minabstand"), ho=Math.max(0,l.h-H), rs=ort.rGroesse>0?Math.min(r,Math.max(ort.rGroesse,0.5*r)):r;      // rs: vorsichtiger der beiden Abstaende
+        weicht=eng; double ac=eng||(z[2]*ux+z[3]*uy>0.8&&wx*ux+wy*uy>0.5)?2.5:gr.beschl; if(!still){ double mind=schutz(), ho=Math.max(0,l.h-H), rs=ort.rGroesse>0?Math.min(r,Math.max(ort.rGroesse,0.5*r)):r;      // rs: vorsichtiger der beiden Abstaende
             double zr=z[2]*ux+z[3]*uy, sicher=ho>=mind+0.5?0:Math.sqrt(Math.max(0,mind*mind-Math.min(ho,mind)*Math.min(ho,mind)))+0.8+0.06*rs+(ort.art==Fund.AUTO?2.2:0.4), luft=rs-sicher;
             if(sicher>0){ double raus=wx*ux+wy*uy, noetig=luft>0?(zr>0?zr*Math.max(0,Math.min(1,(5-luft)/3)):zr)-Math.sqrt(1.1*Math.max(0,luft+Math.min(0,zr)*0.6)):Math.max(0,zr)+Math.min(3,0.6-luft); if(raus<noetig){ double plus=noetig-raus; wx+=plus*ux; wy+=plus*uy; double q=Math.hypot(wx,wy), gm=Math.min(Flieger.V_MAX,Math.max(tempo,5)); if(q>gm){ wx*=gm/q; wy*=gm/q; } sx=wx; sy=wy; ac=2.5; if(luft<0.5) { tut="weicht aus"; gr.tempo=gm; } }
                 if(luft<Math.max(0,zr+l.vo*-ux+l.vn*-uy)*1.2-0.2||luft<-0.5){ wz=Math.max(wz,1.8); sz=wz; } }
             else { double unten=mind+0.6+H; if(l.h-0.3<unten&&r<mind+3) wz=Math.max(wz,0); }
             // Kommt das Ziel schneller naeher, als die Drohne zurueckkann (an der Entfernungsgrenze gar nicht), bleibt nur nach oben, und zwar rechtzeitig. BODEN = so viel hoeher als der Startpunkt kann das Ziel stehen
             double zu3=zr-(l.vo*ux+l.vn*uy), hub=mind+BODEN-ho; if(hub>0&&zu3>0.4){ double eng3=Math.sqrt(Math.max(0,mind*mind-Math.max(0,ho-BODEN)*Math.max(0,ho-BODEN))); if(rs-eng3-0.5<zu3*(hub/1.5+0.7)){ wz=Math.max(wz,1.8); sz=wz; tut="weicht aus"; } } }              // ueber dem Ziel nie in den Schutzbereich hinuntersinken
+        if(gr.tief&&ac>=2.5){ ac=4; gr.bremse=4; }       // auf Kopfhoehe zaehlt jeder Meter Anhalteweg
         // ---- Blick ----
         double g=0; if(r>1.2){ double pe=Math.toDegrees(Math.atan2(-dx,-dy)), bl=pe-Math.toDegrees(Math.atan(e.g("bildx")/50*ort.tx)), ge=Flieger.diff(bl,kurs+kursRate*0.25), rvx=z[2]-l.vo, rvy=z[3]-l.vn, om=Math.toDegrees((rvx*-uy-rvy*-ux)/r), k=1.25-0.4*s; ge*=Math.min(1,Math.abs(ge)/3); g=Flieger.grenz(k*ge+0.8*om*Math.min(1,r/3),gr.gier)*mut; } sg+=(g-sg)*Math.min(1,l.dt/(0.05+0.12*s)); g=sg;
         // ---- Aufnahmen von selbst ----
@@ -134,7 +135,8 @@ final class Verfolger implements Flieger.Programm {
     /** Erwartete Bildhoehe des Ziels, 0 = unbekannt. */ synchronized float erwarteteHoehe(long t){ if(!ort.da||!gemessen||ort.groesse<0.2) return 0; double z=(t-e.g("verzug"))/1000.0; double[] o=ort.zu(z), p=vermutet(z); if(o==null) return 0; double r=Math.max(0.5,Math.hypot(p[0]-o[1],p[1]-o[2])), fuss=Math.atan2(o[3],r), kopf=Math.atan2(o[3]-ort.groesse,r), n=Math.toRadians(o[5]);       // von schraeg oben wirkt es kuerzer
         double hoch=Math.abs(fuss-n)<0.6&&Math.abs(kopf-n)<0.6?Math.tan(fuss-n)-Math.tan(kopf-n):2*Math.tan((fuss-kopf)/2); return (float)Math.min(hoch,ort.groesse/2)/(float)(2*ort.ty()); }
     synchronized float[] erwartet(long t){ if(!ort.da||!gemessen) return null; double z=(t-e.g("verzug"))/1000.0; double[] o=ort.zu(z), p=vermutet(z); if(o==null) return null; double[] b=ort.bild(o,p[0],p[1],ort.groesse/2); if(z-ort.zeit()>4&&(Double.isNaN(b[0])||Math.abs(b[0]-0.5)>0.5||Math.abs(b[1]-0.5)>0.5)) return new float[]{0.5f,0.5f}; return Double.isNaN(b[0])?new float[]{-9,-9}:new float[]{(float)b[0],(float)b[1]}; }
-    private String luftText(){ return tut.equals("weicht aus")?tut:null; }
+    /** Mindestabstand zum Ziel. Im Tiefflug fehlt die Hoehe als Schutz und die Entfernung ist schlechter zu schaetzen: 2 m mehr, nie unter 6 m. */ private double schutz(){ return kurzvideo()?e.g("minabstand"):e.schutz(); }
+    /** Tiefflug, aber der Bodensensor schweigt: Die Drohne steigt auf OHNE_BODEN. */ volatile boolean ohneBoden=false; private String luftText(){ return tut.equals("weicht aus")?tut:ohneBoden?"Bodensensor meldet nichts":null; }
     /** Ziel gut im Bild: nahe der gewuenschten Stelle, ganz zu sehen, gross genug. */
     boolean imBild(){ return Math.abs(bx-0.5-e.g("bildx")/100)<0.14&&by-bh/2>0.03&&by+bh/2<0.97&&bh>0.08; }
     private void foto(long t){ letztesFoto=fotoAb=t; fotoBis=t+2800; w.foto(); }

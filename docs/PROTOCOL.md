@@ -70,6 +70,7 @@ Byte offsets into the payload:
 | 30 | flight mode | byte & 0x7f |
 | 32 | status word | bit 0x01 = in-simulation |
 | 36 | satellites | byte |
+| 41 | **ground sensor distance** | byte / 10 (m), only valid while bit 0x10 of the status word at 32 is set |
 | 47 | layout version | byte 48 is only valid from 2 on |
 | 48 | **drone type** | 107 = Mini 4K, 63 = Mini 2, 88 = Mini 2 SE, others in `Modell.java` |
 | 52 | controlling device | 0=RC, 1=APP, 2=ONBOARD, 3=CAM |
@@ -82,6 +83,12 @@ Pitch@24 / roll@26 were verified against recordings: with the aircraft flat and 
 swept via `04/05`, bytes 24/26 stayed constant (so they track the **airframe**, not the
 gimbal); with the aircraft physically tilted and moved, both swung widely. This matches
 DJI's OSD layout (vgx, vgy, vgz, pitch, roll, yaw).
+
+The ground sensor distance at 41 I checked on six flight recordings of 29 and 30 Dec 2026:
+it is valid up to about 9 to 11.7 m above the ground and freezes while bit 0x10 is off. It
+drops out for 0.1 to 0.3 s now and then, and two samples in a row never differed by more
+than 0.35 m. Against the barometer height at 16 it was off by −3.4 to +4.4 m, because the
+barometer drifts and the ground is not level. The app uses it for low flight only.
 
 ## Gimbal, camera, home, battery
 

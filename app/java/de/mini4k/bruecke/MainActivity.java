@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
     volatile double nick = 0, roll = 0;   // Fluglage der Drohne aus 03/43 Bytes 24/26 (i16/10 Grad), an eigenen Aufnahmen bestaetigt; nur Anzeige
     volatile boolean rcWeg=false;
     private byte kamByte0; private volatile long kamModusMs=0;
+    /** Bodensensor aus 03/43 Byte 41 in m, NaN = meldet nichts (Statusbit 4 aus). An sechs eigenen Flugaufnahmen vom 29./30.12.2026 geprueft: gilt bis etwa 9 bis 11 m, keine Spruenge, Aussetzer 0,1 bis 0,3 s. */ volatile double boden = Double.NaN; double bodenJetzt(){ return uhr()-osdMs<600?boden:Double.NaN; }
     volatile double hoehe = 0, lat = 0, lon = 0; volatile int sats = 0; volatile long karteFrei = -1; /** So viele Fotos passen laut Drohne noch auf die Karte, -1 = unbekannt */ volatile long fotosFrei = -1; volatile boolean filmt = false;
     static String ctrlName(int d){ switch(d){ case 0:return "RC"; case 1:return "APP"; case 2:return "ONBOARD"; case 3:return "CAM"; case -1:return "?"; default:return "0x"+Integer.toHexString(d); } }
 
@@ -324,7 +325,7 @@ public class MainActivity extends Activity {
     }
     private long flugLog=0;
     void sendeFlug(float[] w){ sende(APP,FC,0x00,0x03,0x8e,Steuerung.paket(w),null); long t=uhr(); if(t-flugLog>=250){ flugLog=t;
-        Protokoll.i(TAG,String.format(java.util.Locale.ROOT,"FLUG vor=%.2f rechts=%.2f hoch=%.2f gier=%.1f | kurs=%.1f vN=%.1f vO=%.1f vR=%.1f hoehe=%.1f modus=%d ctrlDev=%d punkt=%d gimbalGier=%.1f%s",w[0],w[1],w[2],w[3],kurs,vNord,vOst,vRunter,hoehe,modus,ctrlDev,flieger.erreicht,gimbalGier,flugOrt()+sicht.spurText())); } }
+        Protokoll.i(TAG,String.format(java.util.Locale.ROOT,"FLUG vor=%.2f rechts=%.2f hoch=%.2f gier=%.1f | kurs=%.1f vN=%.1f vO=%.1f vR=%.1f hoehe=%.1f modus=%d ctrlDev=%d punkt=%d gimbalGier=%.1f boden=%.1f%s",w[0],w[1],w[2],w[3],kurs,vNord,vOst,vRunter,hoehe,modus,ctrlDev,flieger.erreicht,gimbalGier,boden,flugOrt()+sicht.spurText())); } }
     /** Ort in Metern ab Startpunkt, damit im Protokoll keine Koordinaten stehen. */
     private String flugOrt(){ if(!heimOk||(heimLat==0&&heimLon==0)) return ""; double[] m=Flieger.meter(heimLat,heimLon,lat,lon); return String.format(java.util.Locale.ROOT," ost=%.1f nord=%.1f akku=%d sats=%d osdAlter=%d",m[0],m[1],akku,sats,uhr()-osdMs); }
     /** Spotlight (seit 5.4): Im Handflug mit den Bildschirmknueppeln haelt die App Drehung und Kamera auf dem angetippten Ziel; geflogen wird von Hand. Nach jedem App-Start aus. */
@@ -455,7 +456,7 @@ public class MainActivity extends Activity {
     volatile double rcAusschlag=0; volatile long rcKnueppelMs=0;
     final Flieger flieger=new Flieger(new Flieger.Drohne(){
         public long jetzt(){ return uhr(); } public long osdMs(){ return osdMs; } public boolean motoren(){ return motoren; } public int modus(){ return rcWeg?modus|0x80:modus; } public int steuert(){ return ctrlDev; } public int akku(){ return akku; } public int sats(){ return sats; }
-        public double la(){ return lat; } public double lo(){ return lon; } public double hoehe(){ return hoehe; } public double kurs(){ return kurs; } public double vNord(){ return vNord; } public double vOst(){ return vOst; } public double vHoch(){ return -vRunter; } public long sdFrei(){ return karteFrei; }
+        public double la(){ return lat; } public double lo(){ return lon; } public double hoehe(){ return hoehe; } public double boden(){ return bodenJetzt(); } public double kurs(){ return kurs; } public double vNord(){ return vNord; } public double vOst(){ return vOst; } public double vHoch(){ return -vRunter; } public long sdFrei(){ return karteFrei; }
         public double drohneWeit(){ return freigabe.weit(uhr()); } public double drohneHoch(){ return freigabe.hoechst(uhr()); } public String abweisung(){ return freigabe.abweisung(uhr(),entfernung()); } public boolean schalter(){ return schalterEben(); }
         public double knueppel(){ return knueppelDa()?rcAusschlag:-1; } public double neigung(){ return gimbalDa()?gimbal:Double.NaN; } public void kamera(double g){ kipp.halte(g); } public boolean raedchen(){ return amRad(); }
         public void foto(){ Protokoll.i(TAG,String.format(java.util.Locale.ROOT,"MISSIONSFOTO punkt=%d kurs=%.1f gimbalGier=%.1f neigung=%.1f hoehe=%.1f",flieger.erreicht,kurs,gimbalGier,gimbal,hoehe)); try{ befehle.execute(()->MainActivity.this.sende(APP,CAM,0x40,0x02,0x01,new byte[]{1},"MISSION FOTO")); }catch(java.util.concurrent.RejectedExecutionException e){} }
@@ -629,7 +630,7 @@ public class MainActivity extends Activity {
             synchronized (flieger) {                         // ein Satz: der Regler sieht nie halb alte, halb neue Werte
                 aus = motoren && !an; alt = ctrlDev; motoren = an; inLuft = an && (sw & 0x04)!=0; int sl = (sw>>>13)&3; if (schalterLage>=0 && sl!=schalterLage) schalterMs = uhr(); schalterLage = sl; modus = p.daten[30]&0x7f; rcWeg = (p.daten[30]&0x80)!=0;   // Bit 7: Drohne hat keinen Kontakt zum Controller
                 if (p.daten.length>52) ctrlDev = p.daten[52]&0xff;
-                hoehe = i16(p.daten,16)/10.0; startFail = p.daten[38]&0xff; sats = p.daten[36]&0xff; gpsStufe = Math.min(5,(sw>>>18)&15); vRunter = i16(p.daten,22)/10.0;
+                hoehe = i16(p.daten,16)/10.0; boden = (sw & 0x10)!=0 ? (p.daten[41]&0xff)/10.0 : Double.NaN; startFail = p.daten[38]&0xff; sats = p.daten[36]&0xff; gpsStufe = Math.min(5,(sw>>>18)&15); vRunter = i16(p.daten,22)/10.0;
                 lon = lo; lat = la; vNord = i16(p.daten,18)/10.0; vOst = i16(p.daten,20)/10.0; kurs = i16(p.daten,28)/10.0; nick = i16(p.daten,24)/10.0; roll = i16(p.daten,26)/10.0; osdMs = uhr();
             }
             osdZahl++; if (modell.lies(p.daten)) neuesModell();
@@ -640,7 +641,7 @@ public class MainActivity extends Activity {
             sicht.telemetrie();
             long jetzt = uhr();
             if (jetzt-lastKursLog > (motoren?250:5000)) { lastKursLog = jetzt;
-                Protokoll.i(TAG, String.format(java.util.Locale.ROOT, "KURS %.1f vN=%.1f vO=%.1f hoehe=%.1f motoren=%b gimbalGier=%.1f", kurs, vNord, vOst, hoehe, motoren, gimbalGier)); }
+                Protokoll.i(TAG, String.format(java.util.Locale.ROOT, "KURS %.1f vN=%.1f vO=%.1f hoehe=%.1f motoren=%b gimbalGier=%.1f boden=%.1f", kurs, vNord, vOst, hoehe, motoren, gimbalGier, boden)); }
             int aktion = p.daten[37]&0xff;
             if (modus!=lastModus || startFail!=lastFail || sw!=lastStatus || ctrlDev!=lastCtrlDev) {
                 lastModus=modus; lastFail=startFail; lastStatus=sw; lastCtrlDev=ctrlDev;
