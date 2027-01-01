@@ -13,7 +13,7 @@ down the controller's cable.
 
 <sub>*Real, unretouched screenshot of version 6.0 on a tablet-sized Android. It shows the test
 build of the app: the flight data come from the built-in simulator and the live view is a still
-aerial photo, because I have not flown 6.0 yet. More screenshots are
+aerial photo. More screenshots are
 [further down](#screenshots).*</sub>
 
 **Want to see it fly first?** Two short clips of real flights are [further down](#see-it-fly).
@@ -65,13 +65,11 @@ your own aircraft, at your own risk.
 
 ## Status (be honest about what has actually flown)
 
-**All releases, v5.0 to v5.5, are tested and working.** The current release is **v6.1**: the
+**All releases from v5.0 to v5.5 and the current v6.1 are tested and working.** v6.1 is the
 new interface of 6.0 on top of the flight code of 5.5 (see [New in 6.0](#new-in-60)), plus
 three small things I learned from the orbit flight of 1 Jan 2027 (see [New in 6.1](#new-in-61)).
-Do not use 6.0 itself, it crashes on phones at the start.
-I have not flown 6.0, 6.0.1 or 6.1 yet. What I checked so far, I checked on an
-Android in tablet and phone size with the built-in simulator; the release notes list it. If
-you want the last version I have flown myself, take v5.5.
+I have flown 6.1. I did not fly 6.0 and 6.0.1 themselves, and 6.0 crashes on phones at the
+start, so please take 6.1.
 
 On my Mini 4K the flown versions cover manual virtual sticks, photo and video missions, the follow modes with
 the camera tracking the subject, the short-video moves, the phone layout, the language
@@ -238,7 +236,7 @@ way the app flies is unchanged.
   anything. The next photo flight will show whether it can be used to aim the camera better
   at the start of an orbit.
 
-I have not flown 6.1. I checked it in the simulator: the start question with and without the
+I have flown 6.1. Before the release I checked it in the simulator: the start question with and without the
 warnings in three languages, the start from an upright phone, and the update from 6.0.1.
 
 ### New in 6.0
