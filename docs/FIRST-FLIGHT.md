@@ -2,8 +2,24 @@
 
 Take the automatic features into the air **one step at a time**. Only start a step once the
 previous one ran without surprises. On anything unexpected: **STOP**, then fly on with the
-sticks. All releases up to 5.4 are tested and working. I use this checklist for any first
+sticks. All releases up to 5.5 are tested and working. I use this checklist for any first
 flight on a new device or after a larger update.
+
+## Mini 2 and Mini 2 SE: the self-test comes first
+
+The app stays locked for these two until it has checked that they react like the Mini 4K.
+Everything is under Info → Drone.
+
+- [ ] Propellers **off**, drone on a level surface: "Start bench test". It checks the flight
+      data, the battery and the controller sticks, then briefly takes control and hands it
+      back. The motors stay off.
+- [ ] Propellers on, take off **with the controller**, climb to about 5 m over open ground.
+      Switch on V-Stick and hold forward, sideways, up and rotate for 4 seconds each. The app
+      flies at most 3 m/s and not above 15 m. If the drone reacts differently, the app hands
+      back control and locks itself.
+- [ ] "Stick check passed": automatic flight is unlocked. Go on with step 1 below.
+
+Any other model is display only. A [dump](../README.md#how-can-you-contribute) helps me change that.
 
 ## Before every flight, and after every battery swap: the release
 

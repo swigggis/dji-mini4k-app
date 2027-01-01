@@ -16,6 +16,11 @@ drives the link:
   to turn them into framed DUML records, then analyse with
   [`../tools/auswerten.py`](../tools/auswerten.py).
 
+[`../tools/record_dji_fly.sh`](../tools/record_dji_fly.sh) does exactly that; the commands are
+in the [main README](../README.md#how-can-you-contribute). Before you share a recording, run
+[`../tools/scrub_dump.py`](../tools/scrub_dump.py) over it: the raw file contains your position
+and serial numbers.
+
 This is how the handover, stick, arming and camera opcodes in `PROTOCOL.md` were confirmed —
 by recording DJI Fly doing the real thing and reading back the bytes. The `tools/` scripts
 are passive: they only read.

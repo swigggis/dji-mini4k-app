@@ -8,3 +8,9 @@ app/debug.keystore
 # python
 __pycache__/
 *.pyc
+# raw recordings contain position and serial numbers: run tools/scrub_dump.py, share only *.clean.duml.gz
+*.duml
+*.m4k.gz
+*.icarus
+messung/
+dji-dump*/

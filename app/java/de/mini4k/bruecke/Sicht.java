@@ -81,13 +81,13 @@ final class Sicht implements Verfolger.Welt {
     Verfolger verfolger(){ Flieger.Programm p=programm; if(p instanceof Programme.Ablauf) p=((Programme.Ablauf)p).jetzt(); return p instanceof Verfolger?(Verfolger)p:null; }
     /** Warum gerade nicht gestartet werden kann, oder null. */
     String hindernis(boolean zielNoetig){
-        if(!m.linkAuf) return "Kein Controller verbunden"; if(!m.scharf) return "Erst entsichern: Schloss antippen"; if(m.joyStrom) return "Erst V-Stick ausschalten"; if(m.flieger.fliegt) return "Es läuft schon ein Flug: erst anhalten";
+        if(!m.linkAuf) return "Kein Controller verbunden"; if(!m.scharf) return "Erst entsichern: Schloss antippen"; if(m.joyStrom) return "Erst V-Stick ausschalten"; if(m.flieger.fliegt) return "Es läuft schon ein Flug: erst anhalten"; String fremd=m.autoSperre(); if(fremd!=null) return fremd;
         if(!m.motoren||m.hoehe<1.5) return "Start nur in der Luft, ab 1,5 m"; if(!m.frisch(m.osdMs)||MainActivity.uhr()-m.osdMs>600) return "Keine frischen Flugdaten"; if(m.modus==12||m.modus==33||m.modus==15) return "Erst Landung oder Rückflug beenden"; if(m.sats<8||(m.lat==0&&m.lon==0)) return "Zu wenig GPS ("+m.sats+" Satelliten)"; String nein=m.abweisung(); if(nein!=null) return nein; if(m.gesperrt()&&!m.heimOk) return Freigabe.WAS+"Der Startpunkt ist noch nicht gesetzt.";
         int noetig=Math.max(Flieger.AKKU_START,Reserve.noetig(Math.max(0,m.entfernung()),m.hoehe)+2); if(!m.frisch(m.akkuMs)||m.akku<noetig) return "Akku zu leer: "+m.akku+" %, nötig sind "+noetig+" %";
         if(zielNoetig){ if(!an) return "Erst die Erkennung einschalten"; if(MainActivity.uhr()-m.livebild.letztesMs>600) return "Das Livebild steht"; if(zustand()!=Spuren.VERFOLGT) return "Erst ein Ziel im Bild antippen"; }
         return null; }
     /** Warum hier nur der Rueckweg automatisch geht, oder null. Alle anderen Fluege rechnen mit ebenem Boden auf Hoehe des Startpunkts und wuerden am Hang in den Berg sinken. */
-    String auto(){ return m.berg?"Im Bergmodus geht nur der Rückweg automatisch":m.hoehe>Flieger.HOCH_MAX?"Über "+Math.round(Flieger.HOCH_MAX)+" m geht nur der Rückweg automatisch, und der braucht den Bergmodus":null; }
+    String auto(){ String fremd=m.autoSperre(); return fremd!=null?fremd:m.berg?"Im Bergmodus geht nur der Rückweg automatisch":m.hoehe>Flieger.HOCH_MAX?"Über "+Math.round(Flieger.HOCH_MAX)+" m geht nur der Rückweg automatisch, und der braucht den Bergmodus":null; }
     interface Bau { Flieger.Programm neu(); }
     /** Neuer Verfolger auf das jetzige Ziel, oder null. */
     Verfolger neuer(int art){ Spuren.Spur z=ziel(); Sehen s=sehen; if(z==null||s==null||zustand()!=Spuren.VERFOLGT) return null; Verfolger v=new Verfolger(art,werte,this,z.art); v.danach=new Programme.Rueckweg(werte,this,weg); s.verfolger=v; return v; }

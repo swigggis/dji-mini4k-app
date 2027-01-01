@@ -17,7 +17,7 @@ final class Woerter {
     private static final String Z="0x[0-9a-fA-F]+|(?:(?<![\\p{L}\\d])[-\u2212+±])?\\d+(?:[.,:]\\d+)*";
     private static final Pattern ZAHL=Pattern.compile(Z), STELLE=Pattern.compile("\\{\\d\\}|"+Z), WORT=Pattern.compile("\\p{L}+"), SATZ=Pattern.compile("(?<=[.!?…])\\s(?=[\\p{Lu}\\d(])");
     /** In allen Sprachen gleich, nie als fehlend melden. */
-    private static final Set<String> GLEICH=new HashSet<>(Arrays.asList(("m km cm s ms min h GB MB kB K V f x Hz Mbit WP ISO EV RAW JPEG J M HD SD USB GPS ATTI LIVE RC APP ONBOARD CAM CE FCC VLC DJI Fly Mini App http live ts p REC AEB ARM STOP OPEN CLOSE GS Deutsch English Español Français Italiano Português N H D").split(" ")));
+    private static final Set<String> GLEICH=new HashSet<>(Arrays.asList(("m km cm s ms min h GB MB kB K V f x Hz Mbit WP ISO EV RAW JPEG J M HD SD USB GPS ATTI LIVE RC APP ONBOARD CAM CE FCC VLC DJI Fly Mini App http live ts p REC AEB ARM STOP OPEN CLOSE GS Deutsch English Español Français Italiano Português N H D S Air Mavic Phantom Matrice Inspire Avata Neo Flip Spark Ryze Tello Pro SE Enterprise Advanced Classic Standard Multispectral RTK FPV TD").split(" ")));
     private final Map<String,String> fest=new HashMap<>(), merk=new ConcurrentHashMap<>(); private final List<Object[]> muster=new ArrayList<>(); private final boolean punkt, franz, eng;
     /** Nur im Test gefuellt: Teile ohne Uebersetzung. */ Set<String> fehlt=null; int zeilen=0;
 

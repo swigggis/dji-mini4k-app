@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""python3 auswerten.py aufnahme.duml            Ablauf: Marken, Flugmodi, Befehle der App
-   python3 auswerten.py aufnahme.duml --liste    alle Befehlsarten mit Anzahl
-Achtung: Aufnahmen enthalten GPS-Position und Seriennummern, nicht weitergeben."""
-import argparse, collections, json, struct, time
+"""python3 auswerten.py capture.duml            timeline: markers, flight modes, commands of the app
+   python3 auswerten.py capture.duml --liste    all packet types with their count
+Reads .duml and .duml.gz. Raw recordings contain your GPS position and serial numbers: run scrub_dump.py before sharing one."""
+import argparse, collections, gzip, json, struct, time
 from pathlib import Path
 from duml import GERAET, pakete
 
@@ -13,6 +13,8 @@ NAMEN = json.loads(Path(__file__).with_name("namen.json").read_text())
 
 def lesen(pfad):
     with open(pfad, "rb") as f:
+        gepackt = f.read(2) == b"\x1f\x8b"
+    with (gzip.open if gepackt else open)(pfad, "rb") as f:
         if f.read(8) != b"DUMLTAP1":
             raise SystemExit("keine Mitschnitt-Datei")
         while len(k := f.read(13)) == 13:

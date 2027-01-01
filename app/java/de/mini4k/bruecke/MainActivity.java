@@ -69,6 +69,7 @@ public class MainActivity extends Activity {
     // Telemetrie
     volatile int modus = 0, startFail = 0, akku = 0; volatile boolean motoren = false, simModus = false;
     volatile int ctrlDev = -1, lastCtrlDev = -2; /** Drohne in der Luft (03/43 Statusbit 0x04) */ volatile boolean inLuft = false; private int schalterLage = -1; private volatile long schalterMs = -9999;
+    /** Welche Drohne am Controller haengt (seit 5.5), siehe Modell. */ final Modell modell = new Modell(); /** Stand der Erprobung fuer dieses Modell auf diesem Geraet */ private volatile int frei = Modell.ZU; private volatile int osdZahl = 0;
     /** Was die Drohne selbst zulaesst, siehe Freigabe. */ final Freigabe freigabe = new Freigabe(); private final Wache wache = new Wache(); private boolean freiGemeldet = false, flog = false;
     /** Fehlt der Drohne die Freigabe von DJI Fly? */ boolean gesperrt(){ return freigabe.fehlt(uhr()); }
     /** Grenze der App ohne Freigabe (seit 5.4), fuer die Karten: {Breite, Laenge, Radius in m} um den Startpunkt, vor dem Setzen um die Drohne. null = freigegeben oder unbekannt. */
@@ -113,7 +114,7 @@ public class MainActivity extends Activity {
         public boolean verbunden(){ return linkAuf; } public boolean raedchen(){ return amRad(); } public void melde(String t){ sys(t); } });
     /** Kamera neigen. Waehrend Mission, Verfolgung und Programmen nicht: Die rechnen mit der Neigung. */
     /** Dreht der Pilot gerade am Kamera-Raedchen? */ boolean amRad(){ return radMs>0&&uhr()-radMs<500; } boolean gimbalDa(){ return gimbalMs>0&&uhr()-gimbalMs<=500; }
-    void neige(double grad){ if(!linkAuf||uhr()-gimbalMs>1000){ sys("Drohne nicht verbunden"); return; } if(flieger.fliegt){ sys("Erst die Automatik beenden"); return; } sys("Kamera fährt auf "+Math.round(grad)+"°"); kipp.fahre(grad); }
+    void neige(double grad){ if(!linkAuf||uhr()-gimbalMs>1000){ sys("Drohne nicht verbunden"); return; } if(!kameraFrei()) return; if(flieger.fliegt){ sys("Erst die Automatik beenden"); return; } sys("Kamera fährt auf "+Math.round(grad)+"°"); kipp.fahre(grad); }
     StringBuilder logBuf = new StringBuilder();
     Handler ui = new Handler(Looper.getMainLooper());
 
@@ -158,10 +159,10 @@ public class MainActivity extends Activity {
         if (intent != null) acc = (UsbAccessory) intent.getParcelableExtra(UsbManager.EXTRA_ACCESSORY);
         if (acc == null) {
             UsbAccessory[] list = usb.getAccessoryList();
-            if (list != null && list.length > 0) acc = list[0];
+            if (list != null) for (UsbAccessory a : list) if (acc == null || "DJI".equals(a.getManufacturer()) && !"DJI".equals(acc.getManufacturer())) acc = a;      // haengt mehr am USB, zaehlt der DJI-Controller
         }
-        if (acc == null) { sys("Kein Accessory gefunden — RC-N1C eingesteckt?"); return; }
-        accessory = acc;
+        if (acc == null) { sys("Kein Controller gefunden. Kabel in die Buchse an der Handyhalterung stecken"); return; }
+        accessory = acc; Protokoll.i(TAG, "CONTROLLER " + acc.getManufacturer() + " / " + acc.getModel() + " / " + acc.getDescription() + " / " + acc.getVersion());
         if (usb.hasPermission(acc)) oeffne(acc);
         else {
             sys("Frage USB-Berechtigung an …");
@@ -205,6 +206,7 @@ public class MainActivity extends Activity {
     private volatile int verbindung = 0;
     synchronized void schliesse(int g) { if (g == verbindung) schliesse(); }
     synchronized void schliesse() {
+        beobachterAus(); bankAbbruch=true; modell.vergiss(); frei=Modell.ZU; gesperrtGemeldet.clear();
         verbindung++; schalterLage=-1;
         ladesperre.setze(false); flieger.ende(); linkAuf = false; joyStrom = false; scharf = false; zeige();
         try { stopService(new Intent(this, Dienst.class)); } catch (Exception e) {}
@@ -227,6 +229,7 @@ public class MainActivity extends Activity {
     /** bis = danach nicht mehr senden */
     void schreibe(long bis, int s, int src, int dst, int typ, int cset, int cid, byte[] daten, String was) {
         if (!linkAuf) return;
+        if (!Modell.darf(modell.typ(), frei, ctrlDev==1, bankLaeuft, cset, cid, daten)) { gesperrt(cset, cid, was); return; }
         final int g = verbindung;
         byte[] frame = Duml.usbFrame(Duml.bauen(src, dst, s, typ, cset, cid, daten));
         try {
@@ -240,6 +243,51 @@ public class MainActivity extends Activity {
         } catch (Exception e) { if (g != verbindung) return; sys("Schreibfehler: " + e); new Thread(() -> schliesse(g), "trennen").start(); }        // nie hier schliessen: Der Aufrufer haelt vielleicht die Sperre des Fliegers
     }
     static String h2(int v){ return Duml.hex(new byte[]{(byte)v}, 1); }
+    private final java.util.Set<Integer> gesperrtGemeldet = java.util.concurrent.ConcurrentHashMap.newKeySet(); private volatile long gesperrtMs = 0;
+    /** Die Schranke hat einen Befehl zurueckgehalten: einmal je Befehl ins Protokoll, und wer etwas angetippt hat, erfaehrt den Grund. */
+    private void gesperrt(int set, int id, String was){ if(gesperrtGemeldet.add(set<<8|id)) Protokoll.i(TAG,"GESPERRT "+h2(set)+"/"+h2(id)+(was==null?"":" "+was)+" an "+modell.name()+" (Typ "+modell.typ()+", frei="+frei+")"); String s=Modell.sperre(modell.typ(),frei); if(was!=null&&s!=null&&uhr()-gesperrtMs>2000){ gesperrtMs=uhr(); sys(s); } }
+
+    // ---- Andere Drohnen (seit 5.5), siehe Modell und Erprobung ----
+    String autoSperre(){ return Modell.autoSperre(modell.typ(),frei); }
+    /** Alles wie an der Mini 4K? Sonst laeuft noch die Knueppelprobe: langsam, niedrig, ohne Automatik. */ private boolean erprobt(){ return modell.stufe()!=Modell.ERPROBUNG||frei>=Modell.ALLES; }
+    /** Gilt vom Einschalten der Bildschirmknueppel bis zum Ausschalten: Besteht die Probe mit ausgelenktem Knueppel, darf das Tempo nicht mitten im Flug springen. */ private volatile boolean langsam=false;
+    /** Kann die App diese Drohne anhalten und landen? Sonst der Grund als Meldung: Dann steuert allein der Controller. */
+    private boolean steuerbar(){ if(Modell.darf(modell.typ(),frei,ctrlDev==1,bankLaeuft,0x03,0x2a,new byte[]{2})) return true; sys(Modell.sperre(modell.typ(),frei)); return false; }
+    /** Nimmt diese Drohne Kamerabefehle der App an? Sonst der Grund als Meldung. */
+    private boolean kameraFrei(){ if(Modell.darf(modell.typ(),frei,false,false,0x02,0x01,null)) return true; sys(Modell.sperre(modell.typ(),frei)); return false; }
+    /** Drohne erkannt oder gewechselt. Laeuft im Lesethread. */
+    private void neuesModell(){ int t=modell.typ(); frei=getSharedPreferences("modelle",0).getInt(""+t,Modell.ZU); probe.neu(); int[] b=Modell.bild(t); livebild.breite=b[0]; livebild.hoehe=b[1]; String s=Modell.autoSperre(t,frei);
+        Protokoll.i(TAG,"MODELL typ="+t+" "+Modell.name(t)+", Stufe "+modell.stufe()+", frei="+frei); if(modell.stufe()!=Modell.GEFLOGEN) sys(s==null?Modell.name(t)+" erkannt":s); if(Modell.sperre(t,frei)!=null&&!flieger.fliegt&&!joyStrom) scharf=false; zeige(); ui.post(()->{ if(reiter==4) blattAuf(4); }); }
+    private void merkeFrei(int f){ frei=f; if(Modell.sperre(modell.typ(),f)!=null) scharf=false; getSharedPreferences("modelle",0).edit().putInt(""+modell.typ(),f).apply(); Protokoll.i(TAG,"MODELL "+modell.name()+" frei="+f); zeige(); ui.post(()->{ if(reiter==4) blattAuf(4); }); }
+    private volatile boolean bankLaeuft=false, bankAbbruch=false; private final int[] bankStand=new int[Erprobung.SCHRITT.length]; private final String[] bankText=new String[Erprobung.SCHRITT.length]; private final Erprobung.Probe probe=new Erprobung.Probe();
+    private void bankFrage(){ if(bankLaeuft){ bankAbbruch=true; return; } if(!linkAuf||!frisch(osdMs)){ sys("Drohne nicht verbunden"); return; } if(motoren){ sys("Motoren laufen: Banktest nur mit stehenden Motoren"); return; }
+        frage("Banktest mit "+modell.name(),"Propeller abnehmen und die Drohne flach hinstellen.\n\nDie App prüft die Flugdaten und ob der Controller seine Knüppel meldet. Dann übernimmt sie kurz die Steuerung und gibt sie wieder ab. Die Motoren bleiben dabei aus.","Zum Starten halten",this::bankStart); }
+    private void bankStart(){ if(bankLaeuft||motoren||!linkAuf) return; bankLaeuft=true; bankAbbruch=false; final int t=modell.typ(); blattAuf(4);
+        new Thread(()->{ String g; try { g=Erprobung.banktest(new Erprobung.Bank(){
+                public long jetzt(){ return uhr(); } public void warte(long ms) throws InterruptedException { Thread.sleep(ms); } public boolean verbunden(){ return linkAuf&&modell.typ()==t; } public int osdZahl(){ return osdZahl; } public long osdMs(){ return osdMs; } public boolean motoren(){ return motoren; } public double hoehe(){ return hoehe; } public double nick(){ return nick; } public double roll(){ return roll; } public double kurs(){ return kurs; } public int sats(){ return sats; }
+                public int akku(){ return frisch(akkuMs)?akku:0; } public double knueppel(){ return knueppelDa()?rcAusschlag:-1; } public int steuert(){ return ctrlDev; } public int steuerung(int w){ return sendeMitAck(FC,0x40,0x03,0x80,new byte[]{(byte)w},w==1?"BANK OPEN_GS":"BANK CLOSE_GS",1500); }
+                public void stand(int s,int wie,String x){ bankStand[s]=wie; bankText[s]=x; if(wie!=Erprobung.OFFEN) Protokoll.i(TAG,"BANK "+Erprobung.SCHRITT[s]+": "+wie+" "+x); if(wie==Erprobung.LAEUFT&&!x.isEmpty()) sys(x); } public boolean abbruch(){ return bankAbbruch; } }); }
+            catch(InterruptedException e){ g="Banktest abgebrochen"; } catch(RuntimeException e){ g="Fehler im Banktest: "+e; } finally { bankLaeuft=false; }
+            if(g==null&&modell.typ()==t){ merkeFrei(Modell.KNUEPPEL); sys("Banktest bestanden: Die Bildschirmknüppel sind frei"); } else { sys(g==null?"Banktest abgebrochen":g); ui.post(()->{ if(reiter==4) blattAuf(4); }); } },"banktest").start(); }
+    /** Im Sendetakt nach jedem Knueppelbefehl, solange die Probe laeuft. */
+    private void probeTakt(float[] w){ if(!inLuft||rcWeg||modus!=Flieger.JOYSTICK||ctrlDev!=1){ probe.pause(); return; } int k=probe.schritt(uhr(),w,vNord,vOst,-vRunter,kurs,osdMs); if(k<0) return; Protokoll.i(TAG,"PROBE "+Erprobung.Probe.ACHSE[k]+": "+probe.stand[k]);
+        if(probe.falsch()){ merkeFrei(Modell.ZU); vstickAus(modell.name()+" reagiert anders als befohlen ("+Erprobung.Probe.ACHSE[k]+"): Controller steuert, App-Steuerung gesperrt"); }
+        else if(probe.fertig()){ merkeFrei(Modell.ALLES); sys("Knüppelprobe bestanden: Automatik mit "+modell.name()+" ist frei. Volles Tempo ab dem nächsten V-Stick"); } else { sys("Knüppelprobe: "+Erprobung.Probe.ACHSE[k]+" stimmt, noch "+probe.offen()+" offen"); ui.post(()->{ if(reiter==4) blattAuf(4); }); } }
+    private void modellBlatt(){ wert("Modell",()->modell.name()); wert("Steuerung§App",()->Modell.stand(modell.typ(),frei)); int st=modell.stufe();
+        if(st==Modell.ANZEIGE) hinweis("Livebild und Flugdaten, soweit diese Drohne sie im gleichen Format sendet. Befehle bekommt sie keine: Welche sie annimmt, hat noch niemand aufgezeichnet. Fliegen mit dem Controller.");
+        if(st!=Modell.ERPROBUNG) return;
+        if(frei==Modell.ZU||bankLaeuft){ hinweis("Mit diesem Modell ist die App noch nie geflogen. Der Banktest am Boden prüft, ob es sich so steuern lässt wie die Mini 4K. Propeller vorher abnehmen."); for(int i=0;i<Erprobung.SCHRITT.length;i++){ final int k=i; wert(Erprobung.SCHRITT[k],()->{ int w=bankStand[k]; String x=bankText[k]==null?"":bankText[k]; return w==Erprobung.OFFEN?"offen":w==Erprobung.LAEUFT?(x.isEmpty()?"läuft …":x):(w==Erprobung.GUT?"ok: ":"")+x; }); } aktion(bankLaeuft?"Banktest abbrechen":"Banktest starten",bankLaeuft?ROT:BLAU,v -> bankFrage()); }
+        else if(frei==Modell.KNUEPPEL){ hinweis("Banktest bestanden, jetzt die Knüppelprobe: am Controller starten und über freier Fläche auf etwa 5 m steigen. V-Stick einschalten und nacheinander je 4 Sekunden vor, zur Seite, hoch und drehen. Die App fliegt dabei höchstens 3 m/s und steigt nicht über 15 m. Danach ist die Automatik frei."); for(int i=0;i<4;i++){ final int k=i; wert(Erprobung.Probe.ACHSE[k],()->probe.stand[k]>0?"stimmt":probe.stand[k]<0?"falsch":"offen"); } }
+        if(frei!=Modell.ZU&&!bankLaeuft) aktion("Erprobung zurücksetzen",FELD,v -> { if(joyStrom||flieger.fliegt){ sys("Erst landen"); return; } probe.neu(); scharf=false; merkeFrei(Modell.ZU); }); }
+
+    // ---- PC-Anbindung (seit 5.5), siehe Beobachter ----
+    private volatile Beobachter beobachter; private volatile long beobachterAb=0; private boolean beobachterOeffnet=false;
+    private void beobachte(BildTeiler.Bild b){ Beobachter z=beobachter; if(z==null||!z.verbunden()) return; long ab=beobachterAb; Beobachter.Lage l=new Beobachter.Lage(); l.jetzt=uhr(); l.modell=modell.name(); l.osd=osdMs>ab?osdMs:0; l.la=lat; l.lo=lon; l.hoehe=hoehe; l.kurs=kurs; l.nick=nick; l.roll=roll; l.nord=vNord; l.ost=vOst; l.runter=vRunter; l.sats=sats; l.motoren=motoren; l.akku=akku; l.akkuZeit=akkuMs>ab?akkuMs:0; l.kipp=gimbal; l.kippZeit=gimbalMs>ab?gimbalMs:0; z.bild(b,l); }
+    private void beobachterAus(){ Beobachter z; synchronized(modell){ z=beobachter; beobachter=null; } if(z!=null) new Thread(z::close,"beobachter-zu").start(); }
+    private void beobachterAn(){ if(!linkAuf){ sys("Kein Controller verbunden"); return; } if(beobachterOeffnet||beobachter!=null) return; beobachterOeffnet=true; final int g=verbindung;
+        new Thread(()->{ try { Beobachter z=new Beobachter(Beobachter.PORT); boolean zu; synchronized(modell){ zu=g!=verbindung||!linkAuf; if(!zu){ beobachterAb=uhr(); beobachter=z; } } if(zu) z.close(); else Protokoll.i(TAG,"PC-ANBINDUNG an"); } catch(Exception e){ sys("PC-Anbindung startet nicht: "+e.getMessage()); } ui.post(()->{ beobachterOeffnet=false; if(reiter==2) blattAuf(2); }); },"beobachter-an").start(); }
+    private void beobachterBlatt(){ titel("PC-Anbindung"); hinweis("Gibt Livebild und Flugdaten an ein Programm auf einem Computer (observer.py), nur lesend. Weg über ADB: adb forward tcp:18091 tcp:18091. Die Daten enthalten Koordinaten."); final Beobachter z=beobachter; if(z==null){ aktion("PC-Anbindung starten",BLAU,v -> beobachterAn()); return; }
+        hinweis("Sitzungsschlüssel, nicht weitergeben:"); TextView k=hinweis(""); k.setText(z.schluessel()); k.setTextColor(0xffffffff); k.setTypeface(android.graphics.Typeface.MONOSPACE); k.setTextIsSelectable(true); wert("Computer",()->z.verbunden()?"verbunden":"wartet"); wert("Ausgelassene Bilder",()->""+z.ausgelassen()); aktion("PC-Anbindung stoppen",ROT,v -> { beobachterAus(); blattAuf(2); }); }
 
     void sendeDa() {
         // DJIs 03/da-Zaehler ist die Geraete-Laufzeit in ms (monotone Uhr),
@@ -258,7 +306,7 @@ public class MainActivity extends Activity {
         long u = System.currentTimeMillis()/1000;
         byte[] d = new byte[13];
         d[0]=0x03;
-        putLE(d,1,0x2203a905); putLE(d,5,0x0099cfdd); putLE(d,9,(int)u);
+        putLE(d,1,0x21035ec8); putLE(d,5,0x00cc1ac8); putLE(d,9,(int)u);
         sende(APP, FC, 0x40, 0x03, 0x20, d, null);
     }
     void sendePing(){ sende(APP, FUNKB, 0x00, 0x00, 0x00, null, null); }
@@ -296,14 +344,17 @@ public class MainActivity extends Activity {
     void sendeJoy() {
         long now = uhr();
         boolean r = now-rechtsMs<400, l = now-linksMs<400;      // Totmann je Knueppel: ohne frische Beruehrung neutral
-        float[] w = Steuerung.werte(tempo, r?rx:0, r?ry:0, l?ly:0, l?lx:0);
-        if (spot) { float[] z = Math.abs(l?lx:0) > 0.3f ? null : sicht.spot(); if (z != null) { w[3] = z[0]; sicht.kamera(z[1], 0); spotAn = true; } else if (spotAn) { spotAn = false; kipp.folge(Double.NaN, 0); } }      // Spotlight: Die App dreht und neigt die Kamera aufs Ziel; ein deutlicher Ausschlag am Drehknueppel hat Vorrang
+        final Steuerung.Modus art = langsam ? Steuerung.Modus.CINE : tempo;
+        float[] w = Steuerung.werte(art, r?rx:0, r?ry:0, l?ly:0, l?lx:0); float sport = Modell.sport(modell.typ()), v = (float)Math.hypot(w[0], w[1]); if (sport > 0 && v > sport) { w[0] *= sport/v; w[1] *= sport/v; }
+        if (langsam && hoehe > Erprobung.HOCH && w[2] > 0) w[2] = 0;
+        if (spot && !langsam) { float[] z = Math.abs(l?lx:0) > 0.3f ? null : sicht.spot(); if (z != null) { w[3] = z[0]; sicht.kamera(z[1], 0); spotAn = true; } else if (spotAn) { spotAn = false; kipp.folge(Double.NaN, 0); } }      // Spotlight: Die App dreht und neigt die Kamera aufs Ziel; ein deutlicher Ausschlag am Drehknueppel hat Vorrang
         if (hoehe>maxHoehe() && w[2]>0) w[2]=0;
         byte[] d = Steuerung.paket(w);
         sende(APP, FC, 0x00, 0x03, 0x8e, d, null);              // DJI: NEEDACK.NO, also keine Quittung erwarten
         if (now - lastJoyLog > 500) { lastJoyLog = now;
             Protokoll.i(TAG, String.format(java.util.Locale.ROOT, "JOY %s vor=%.2f rechts=%.2f hoch=%.2f gier=%.1f | hoehe=%.1f ctrlDev=%d modus=%d",
-                tempo.name, w[0], w[1], w[2], w[3], hoehe, ctrlDev, modus)); }
+                art.name, w[0], w[1], w[2], w[3], hoehe, ctrlDev, modus)); }
+        if (langsam && !erprobt()) probeTakt(w);
     }
 
     // ---- Mission / Virtual-Stick-Prozedur -------------------------------------
@@ -460,12 +511,12 @@ public class MainActivity extends Activity {
     void missionLos(){
         if(!scharf||joyStrom||!motoren||flieger.fliegt||sicht.auto()!=null){ sys("Nicht gestartet: Zustand hat sich geändert"); return; }
         final Flieger.Auftrag a; try{ a=auftrag(missionJson); }catch(Exception e){ sys("Mission-Fehler: "+e.getMessage()); return; } String nein=abweisung(); if(nein==null) nein=freigabe.passt(uhr(),a,Flieger.ab(flieger.erreicht,missionZahl())); if(nein==null) nein=zaunPasst(a,a.kreis!=null?0:Flieger.ab(flieger.erreicht,missionZahl())); if(nein!=null){ sys(nein); return; }
-        notfall.ende(); serie=false; final int h=halt, n=flieger.nummer(); sys("Übernehme die Steuerung …"); filmPlan=0;
+        notfall.ende(); serie=false; final int h=halt, n=flieger.nummer(); sys("Übernehme die Steuerung …"); film.aus();
         final boolean video=!a.foto&&missionJson.optBoolean("video")&&!filmt;
         new Thread(()->{ try {
             if(a.foto){ sende(APP,CAM,0x40,0x02,0xe1,new byte[]{KCODE[0]},"Modus Foto"); Thread.sleep(400); }
             else if(video){ sende(APP,CAM,0x40,0x02,0xe1,new byte[]{KCODE[1]},"Modus Video"); ui.post(()->{ kameraModus=1; kamModusMs=uhr(); zeige(); }); Thread.sleep(450); }
-            if(holeSteuerung(h)&&scharf&&!joyStrom&&h==halt&&vorn&&flieger.los(n,a)){ ui.post(()->{ if(reiter==3) blattZu(); }); if(video){ filmVon=flieger.erreicht; filmBisEnde=a.kreis!=null; if(a.kreis!=null||a.wp.length-Flieger.ab(filmVon,a.wp.length)<2) filmStart(); else filmPlan=1; }      // nur noch ein Punkt offen: gleich aufnehmen
+            if(holeSteuerung(h)&&scharf&&!joyStrom&&h==halt&&vorn&&flieger.los(n,a)){ ui.post(()->{ if(reiter==3) blattZu(); }); if(video){ int da=flieger.erreicht; filmTat(film.los(da,a.kreis!=null,a.kreis!=null||a.wp.length-Flieger.ab(da,a.wp.length)<2,filmt,uhr())); }      // nur noch ein Punkt offen: gleich aufnehmen
                 sys(!video?"Mission läuft. Abbruch: STOPP":a.kreis!=null?"Mission läuft. Abbruch: STOPP":"Mission läuft. Video ab dem ersten Punkt. Abbruch: STOPP"); Protokoll.i(TAG,"FLIEGER los, "+a.wp.length+" Punkte ab "+flieger.erreicht+", Tempo "+a.tempo+", Knueppelmeldung "+knueppelDa()); }
             else gibZurueck(h);
         } catch(Exception e){ sys("Mission-Fehler: "+e.getMessage()); } },"mission-los").start();
@@ -480,7 +531,7 @@ public class MainActivity extends Activity {
         if(!scharf){ sys("Erst SCHARF"); return; }
         if(flieger.fliegt){ sys("Drohne fliegt selbst: erst STOPP"); return; } if(holt) return; String nein=inLuft?abweisung():null; if(nein!=null){ sys(nein); return; } flieger.ende(); holt=true; final int h=halt;
         new Thread(()->{ try {
-            if(holeSteuerung(h)&&scharf&&h==halt&&vorn){ notfall.ende(); wache.an(); joyStrom=true; if(h!=halt){ joyStrom=false; return; } zeige(); sys("V-Stick an ("+tempo.name+")"); Protokoll.i(TAG,"VSTICK AN "+tempo.name); }
+            if(holeSteuerung(h)&&scharf&&h==halt&&vorn){ notfall.ende(); wache.an(); probe.pause(); langsam=!erprobt(); joyStrom=true; if(h!=halt){ joyStrom=false; return; } zeige(); sys("V-Stick an ("+(langsam?Steuerung.Modus.CINE:tempo).name+")"); Protokoll.i(TAG,"VSTICK AN "+tempo.name); }
             else gibZurueck(h);
         } finally { holt=false; } },"vstick-an").start();
     }
@@ -490,13 +541,14 @@ public class MainActivity extends Activity {
     @Override protected void onPause(){ super.onPause(); vorn=false; flieger.anhalten("Anderes Fenster über der App: angehalten."); }
     /** Steuerung holen und warten, bis die Drohne die App als Steuernden meldet. h = Stand von halt: ein STOPP dazwischen bricht ab. Nicht im UI-Thread. */
     boolean holeSteuerung(int h){
+        if(Modell.sperre(modell.typ(),frei)!=null) return false;
         if(h!=halt||sendeMitAck(FC,0x40,0x03,0x80,new byte[]{1},"OPEN_GS",2000)!=0) return false;
         long t=uhr(); while(ctrlDev!=1&&h==halt&&uhr()-t<2000) try{ Thread.sleep(20); }catch(InterruptedException e){ return false; }
         return ctrlDev==1&&h==halt; }
     /** Uebernahme gescheitert: Steuerung sicher beim Controller lassen. Nach STOPP macht das schon der Notfall-Ablauf. */
     void gibZurueck(int h){ if(h!=halt||joyStrom) return; int a=sendeMitAck(FC,0x40,0x03,0x80,new byte[]{2},"CLOSE_GS",1000); if(h==halt) sys("Nicht gestartet: Steuerung nicht übernommen"+(a==0?"":". Zur Sicherheit STOPP drücken")); }
     /** Landen: erst den Knueppel-Strom stoppen, sonst holt er die Drohne sofort aus dem Landemodus (Log 14:48:51). */
-    void landen(){ flieger.ende(); halt++; notfall.ende(); joyStrom=false; zeige(); sende(APP,FC,0x40,0x03,0x2a,new byte[]{0x02},"LANDEN"); sys("Landen. Mit V-Stick kannst du abbrechen"); }
+    void landen(){ if(!steuerbar()) return; flieger.ende(); halt++; notfall.ende(); joyStrom=false; zeige(); sende(APP,FC,0x40,0x03,0x2a,new byte[]{0x02},"LANDEN"); sys("Landen. Mit V-Stick kannst du abbrechen"); }
     final Notfall notfall=new Notfall(new Notfall.Drohne(){
         public void sende(int id,int w,String was){ MainActivity.this.sende(APP,FC,0x40,0x03,id,new byte[]{(byte)w},was); }
         public int modus(){ return modus; } public int steuert(){ return ctrlDev; } public boolean motoren(){ return motoren; } public double sinken(){ return vRunter; }
@@ -504,22 +556,15 @@ public class MainActivity extends Activity {
         public void warte(long ms) throws InterruptedException { Thread.sleep(ms); } public void melde(String t){ sys(t); } });
     /** Zaehlt bei STOPP/SOFORT LANDEN hoch: laufender Upload oder Missionsstart sendet danach nichts mehr. */
     volatile int halt=0;
-    void stopp(){ flieger.ende(); karteZu(); halt++; scharf=false; joyStrom=false; zeige(); notfall.stopp(); }
-    void sofortLanden(){ flieger.ende(); karteZu(); halt++; scharf=false; joyStrom=false; zeige(); notfall.landen(); }
+    void stopp(){ flieger.ende(); karteZu(); halt++; bankAbbruch=true; scharf=false; joyStrom=false; zeige(); if(steuerbar()) notfall.stopp(); }
+    void sofortLanden(){ flieger.ende(); karteZu(); halt++; bankAbbruch=true; scharf=false; joyStrom=false; zeige(); if(steuerbar()) notfall.landen(); }
 
     /** Fuer das IFrame-Anfordern: Stand der Videobytes und wann zuletzt ein IDR angefordert wurde. */
     private volatile long videoBytesAlt = 0, iframeMs = 0;
-    /** Video in der Punkte-Mission (seit 5.3): 0 = keins, 1 = wartet auf den ersten Punkt, 2 = Aufnahme von der App gestartet. filmVon = Stand von flieger.erreicht beim Losfliegen. */
-    private volatile int filmPlan = 0, filmVon = 0; private volatile long filmSeit = 0; private volatile boolean filmGewarnt = false, filmLief = false, filmBisEnde = false;
-    private void filmStart(){ filmPlan=2; filmSeit=uhr(); filmLief=filmGewarnt=false; if(!filmt) sende(APP,CAM,0x40,0x02,0x02,new byte[]{1},"MISSION REC"); sys("Video läuft"); }
-    private void filmStopp(){ if(filmt||uhr()-filmSeit<4000){ sende(APP,CAM,0x40,0x02,0x02,new byte[]{0},"MISSION STOP"); sys("Video beendet"); } }
-    /** Im Sendetakt: Aufnahme am ersten Punkt starten, am letzten oder beim Ende der Mission beenden. Eine Aufnahme, die der Pilot selbst gestartet hat, fasst die App nie an. */
-    private void filmTakt(){ int z=filmPlan; if(z==0) return;
-        if(!flieger.fliegt){ filmPlan=0; if(z==2) filmStopp(); return; }
-        if(z==1){ if(flieger.erreicht!=filmVon) filmStart(); return; }
-        if(filmt) filmLief=true;
-        if(!filmBisEnde&&flieger.erreicht>=missionZahl()){ filmPlan=0; filmStopp(); }
-        else if(!filmLief&&!filmGewarnt&&uhr()-filmSeit>4000){ filmGewarnt=true; sys("Video startet nicht: bitte von Hand auslösen"); } }
+    /** Video waehrend einer Mission, siehe Missionsfilm: Die App beendet nur Aufnahmen, die sie selbst gestartet hat. */
+    private final Missionsfilm film = new Missionsfilm();
+    private void filmTat(Missionsfilm.Tat t){ if(t==Missionsfilm.Tat.START){ sende(APP,CAM,0x40,0x02,0x02,new byte[]{1},"MISSION REC"); sys("Video läuft"); } else if(t==Missionsfilm.Tat.STOPP){ sende(APP,CAM,0x40,0x02,0x02,new byte[]{0},"MISSION STOP"); sys("Video beendet"); } else if(t==Missionsfilm.Tat.WARNUNG) sys("Video startet nicht: bitte von Hand auslösen"); }
+    private void filmTakt(){ if(film.an()) filmTat(film.takt(flieger.fliegt,flieger.erreicht,missionZahl(),filmt,uhr())); }
     private volatile boolean senderAn = true;
     /** 20 Hz im festen Raster: Rechenzeit und verspaetetes Aufwachen verschieben den naechsten Schlag nicht. */
     void starteSender() {
@@ -533,16 +578,16 @@ public class MainActivity extends Activity {
                     if (tick % 3 == 0) sendePing();      // ~7 Hz Ping
                     if (tick % 100 == 0) Protokoll.i(TAG,"VIDEO bytes="+teiler.bytes+" bilder="+teiler.bilder+" schluessel="+teiler.schluessel+" typen="+Long.toBinaryString(teiler.typen)+" gezeigt="+livebild.bilder+" verworfen="+livebild.verworfen);
                     if (tick % 40 == 0) sende(APP, FUNKB, 0x40, 0x09, 0x21, null, null);   // Funkkanal abfragen (lesend, wie DJI Fly)
-                    if (tick % 100 == 50) sende(APP, CAM, 0x40, 0x02, 0xac, null, "VideoEncode Get");   // DIAG: aktuelles Videoformat (H.264/H.265) abfragen
+                    if (tick % 100 == 50 && modell.stufe() >= Modell.ERPROBUNG) sende(APP, CAM, 0x40, 0x02, 0xac, null, "VideoEncode Get");   // DIAG: aktuelles Videoformat (H.264/H.265) abfragen
                     if (tick % 10 == 0) {      // Video kommt an, aber es wird keins gezeigt (z. B. zurueck aus DJI Fly: Schluesselbild schon durch) -> frisches IDR anfordern, hoechstens 1x/s
                         long j = uhr();
                         if (teiler.bytes > videoBytesAlt && j - livebild.letztesMs > 700 && j - iframeMs > 1000) { sende(APP, CAM, 0x40, 0x02, 0xb3, null, "IFrame anfordern"); iframeMs = j; }
                         videoBytesAlt = teiler.bytes;
                     }
                     if (tick % 10 == 0) sendeLink();     // 2 Hz Link-Keepalive
-                    if (scharf) { sendeDa(); if (tick % 20 == 0) sendeGps(); }
+                    if (scharf || bankLaeuft) { sendeDa(); if (tick % 20 == 0) sendeGps(); }
                     float[] w = flieger.schritt();
-                    if (w!=null) sendeFlug(w); else if (joyStrom) { String weg = wache.pruefe(uhr(), osdMs, inLuft, rcWeg?modus|0x80:modus, ctrlDev, knueppelDa()?rcAusschlag:-1, schalterEben(), freigabe.abweisung(uhr(), entfernung())); if (weg==null) sendeJoy(); else { Protokoll.i(TAG,"WACHE "+weg+String.format(java.util.Locale.ROOT," | modus=%d ctrlDev=%d weit=%.1f",modus,ctrlDev,entfernung())); vstickAus(weg); if (toene) ui.post(() -> ton(Warner.ENDE)); } } else if (scharf) sendeNeutral();   // nie beide zugleich
+                    if (w!=null) sendeFlug(w); else if (joyStrom) { String weg = wache.pruefe(uhr(), osdMs, inLuft, rcWeg?modus|0x80:modus, ctrlDev, knueppelDa()?rcAusschlag:-1, schalterEben(), freigabe.abweisung(uhr(), entfernung())); if (weg==null) sendeJoy(); else { Protokoll.i(TAG,"WACHE "+weg+String.format(java.util.Locale.ROOT," | modus=%d ctrlDev=%d weit=%.1f",modus,ctrlDev,entfernung())); vstickAus(weg); if (toene) ui.post(() -> ton(Warner.ENDE)); } } else if (scharf || bankLaeuft) sendeNeutral();   // nie beide zugleich
                     filmTakt();
                     if (Rekorder.an()) try { Rekorder.text('S', schrieb(w)); } catch (RuntimeException e) { Rekorder.text('L',"FEHLER Schrieb "+e); }      // immer erst nach dem Senden
                 } } catch (RuntimeException e) { Protokoll.e(TAG,"SENDER",e); }        // ein Fehler darf den Takt nie beenden
@@ -555,7 +600,7 @@ public class MainActivity extends Activity {
     void leser(int g, FileInputStream strom4) {
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY);
         Duml.Strom strom = new Duml.Strom();
-        strom.video = (b,o,n) -> { bildMs=uhr(); for (BildTeiler.Bild x : teiler.rein(b,o,n)) { livebild.bild(x); live.bild(x, System.nanoTime()/1000); } };
+        strom.video = (b,o,n) -> { bildMs=uhr(); for (BildTeiler.Bild x : teiler.rein(b,o,n)) { livebild.bild(x); live.bild(x, System.nanoTime()/1000); beobachte(x); } };
         strom.sonst = (b,o,n) -> Rekorder.teil('X',b,o,n);
         byte[] buf = new byte[16384];
         try {
@@ -584,6 +629,7 @@ public class MainActivity extends Activity {
                 hoehe = i16(p.daten,16)/10.0; startFail = p.daten[38]&0xff; sats = p.daten[36]&0xff; gpsStufe = Math.min(5,(sw>>>18)&15); vRunter = i16(p.daten,22)/10.0;
                 lon = lo; lat = la; vNord = i16(p.daten,18)/10.0; vOst = i16(p.daten,20)/10.0; kurs = i16(p.daten,28)/10.0; nick = i16(p.daten,24)/10.0; roll = i16(p.daten,26)/10.0; osdMs = uhr();
             }
+            osdZahl++; if (modell.lies(p.daten)) neuesModell();
             if (inLuft) flog = true;
             if (aus) { flieger.ende(); String warum = motorHalt(p.daten[50]&0xff), sonst = flog?"Gelandet, Controller steuert":"Motoren aus, Controller steuert"; flog = false;
                 if (alt==1) { joyStrom=false; zeige(); sende(APP,FC,0x40,0x03,0x80,new byte[]{2},"CLOSE_GS nach Landung"); }        // gelandet: Steuerung nicht bei der App liegen lassen
@@ -666,7 +712,7 @@ public class MainActivity extends Activity {
         w.addView(kopf, platz(VOLL,dp(48),Gravity.TOP,0,0,0,0));
 
         links = new LinearLayout(this); links.setOrientation(LinearLayout.VERTICAL);
-        kScharf=rund(links,Symbol.ZU,"Gesichert",v -> { if(scharf&&joyStrom){ sys("Erst V-Stick ausschalten"); return; } if(flieger.fliegt){ sys("Drohne fliegt selbst: erst STOPP"); return; } if(!linkAuf){ sys("Kein Controller verbunden"); return; } scharf=!scharf; zeige(); });
+        kScharf=rund(links,Symbol.ZU,"Gesichert",v -> { if(scharf&&joyStrom){ sys("Erst V-Stick ausschalten"); return; } if(flieger.fliegt){ sys("Drohne fliegt selbst: erst STOPP"); return; } if(!linkAuf){ sys("Kein Controller verbunden"); return; } if(!scharf){ String nein=Modell.sperre(modell.typ(),frei); if(nein!=null){ sys(nein); return; } } scharf=!scharf; zeige(); });
         kFlug=rund(links,Symbol.START,"Start",v -> { if(motoren) landen(); else startFrage(); });
         kVStick=rund(links,Symbol.STICK,"V-Stick",v -> vstickToggle());
         kMission=rund(links,Symbol.ROUTE,"Mission",v -> { if(reiter==3) blattZu(); else blattAuf(3); });
@@ -785,7 +831,7 @@ public class MainActivity extends Activity {
         z.addView(a,new LinearLayout.LayoutParams(0,KNAPP,1)); z.addView(s); blattInhalt.addView(z,new LinearLayout.LayoutParams(VOLL,dp(48))); }
     void startFrage(){
         if(!linkAuf){ sys("Kein Controller verbunden"); return; }
-        if(!scharf){ sys("Erst entsichern: Schloss antippen"); return; } if(motoren){ sys("Motoren laufen schon"); return; }
+        if(!scharf){ sys("Erst entsichern: Schloss antippen"); return; } if(motoren){ sys("Motoren laufen schon"); return; } if(!erprobt()){ sys("Bis zur bestandenen Knüppelprobe bitte am Controller starten"); return; }
         frage("Automatischer Start","Die Motoren starten, die Drohne hebt ab und schwebt in rund 1 m Höhe.\n\nAbstand halten. Propeller frei?"+(gesperrt()?"\n\n"+Freigabe.WAS+"höchstens 30 m hoch und 50 m weit. V-Stick, Folgen und Mission gehen nur bis 20 m um den Startpunkt. Vorher in DJI Fly freigeben hebt das auf.":""),"Zum Starten halten",()->{ if(!scharf||motoren||!linkAuf){ sys("Nicht gestartet: Zustand hat sich geändert"); return; }
             notfall.ende(); sende(APP,FC,0x40,0x03,0x2a,new byte[]{0x01},"ARM/START"); }); }
 
@@ -796,7 +842,7 @@ public class MainActivity extends Activity {
         public byte[] frage(int id,byte[] d,String was,int ms){ final int nr=nummer(); synchronized(kSperre){ kNr=nr; kAck=null; } sendeNr(nr,APP,CAM,0x40,0x02,id,d,was); long ende=uhr()+ms, r; try { synchronized(kSperre){ while(kAck==null&&(r=ende-uhr())>0) kSperre.wait(r); kNr=-1; return kAck; } } catch(InterruptedException e){ return null; } }
         public long jetzt(){ return uhr(); } public void warte(long ms){ try{ Thread.sleep(ms); }catch(InterruptedException e){} } });
     /** Einstellung im Hintergrund setzen; das Blatt zeigt danach, was die Kamera wirklich meldet. */
-    void kam(String was,java.util.function.Supplier<String> tat){ if(!linkAuf||!kamera.da()){ sys("Keine Kamera verbunden"); blattNeu(); return; }
+    void kam(String was,java.util.function.Supplier<String> tat){ if(!linkAuf||!kamera.da()){ sys("Keine Kamera verbunden"); blattNeu(); return; } if(!kameraFrei()){ blattNeu(); return; }
         kamThread.execute(()->{ String f=tat.get(); Protokoll.i(TAG,"KAMERA "+was+": "+(f==null?"ok":f)); if(f!=null) sys(was+": "+f); ui.post(this::blattNeu); }); }
     void blattNeu(){ if(reiter!=1||zieht) return; ScrollView s=(ScrollView)blattInhalt.getParent(); int y=s.getScrollY(); blattAuf(1); s.post(()->s.scrollTo(0,y)); }
     void regler(String n,String[] w,int an,java.util.function.IntConsumer los){ LinearLayout z=new LinearLayout(this); z.setPadding(0,dp(10),0,0); TextView a=text(14,0xffffffff), b=text(14,0xffffffff); Sprache.setze(a,n); b.setGravity(Gravity.RIGHT); Sprache.setze(b,w[an]); z.addView(a); z.addView(b,new LinearLayout.LayoutParams(0,KNAPP,1)); blattInhalt.addView(z);
@@ -820,15 +866,15 @@ public class MainActivity extends Activity {
             titel("Anti-Flimmer"); wahl(new String[]{"Auto","60 Hz","50 Hz","Aus"},k.flimmer(),i -> kam("Anti-Flimmer",()->k.setzeFlimmer(i))); }
         titel("Kamera neigen"); wahl(new String[]{"Geradeaus","45°","Nach unten"},-1,i -> neige(new double[]{0,-45,-90}[i])); wert("Neigung",()->uhr()-gimbalMs<2000?Math.round(gimbal)+"°":"–");
         titel("Hilfen im Bild"); wahl(new String[]{"Ohne Raster","Drittel"},hilfe.raster?1:0,i -> { hilfe.raster=i==1; hilfe.invalidate(); blattAuf(1); }); abstand(); wahl(new String[]{"Ohne Histogramm","Histogramm"},hilfe.histo?1:0,i -> { hilfe.histo=i==1; hilfe.invalidate(); if(linkAuf) sende(APP,CAM,0x40,0x02,0x60,new byte[]{(byte)i},"Histogramm"); blattAuf(1); });
-        titel("Speicher"); wert("SD-Karte frei",()->karteFrei>0?String.format(java.util.Locale.GERMANY,"%.1f GB",karteFrei/1000.0)+(fotosFrei>=0?", "+fotosFrei+" Fotos":""):"–"); wert("Aufnahme",()->filmt?"läuft":"aus"); wert("Livebild",()->uhr()-livebild.letztesMs<2000?"1280 × 720":"kein Bild"); }
+        titel("Speicher"); wert("SD-Karte frei",()->karteFrei>0?String.format(java.util.Locale.GERMANY,"%.1f GB",karteFrei/1000.0)+(fotosFrei>=0?", "+fotosFrei+" Fotos":""):"–"); wert("Aufnahme",()->filmt?"läuft":"aus"); wert("Livebild",()->uhr()-livebild.letztesMs<2000?livebild.echt:"kein Bild"); }
     static int rund(int k){ return Math.max(2000,Math.min(10000,k)); }
     void abstand(){ blattInhalt.addView(new View(this),new LinearLayout.LayoutParams(VOLL,dp(8))); }
     /** Fotoserie im festen Takt, von der App ausgeloest. Endet beim zweiten Druck, bei Moduswechsel und ohne Verbindung. */
     void serieStart(){ if(flieger.fliegt){ sys("Die Mission fotografiert selbst"); return; } serie=true; serieZahl=0; final int s=takt_s; sys("Serie: ein Foto alle "+s+" s"); zeige();
         new Thread(()->{ sende(APP,CAM,0x40,0x02,0xe1,new byte[]{KCODE[0]},"Modus Foto"); try{ Thread.sleep(400); long n=uhr(); while(serie&&linkAuf&&!flieger.fliegt){ sende(APP,CAM,0x40,0x02,0x01,new byte[]{1},"SERIE"); serieZahl++; n+=s*1000L; while(serie&&uhr()<n) Thread.sleep(50); } }catch(InterruptedException e){} serie=false; sys("Serie beendet: "+serieZahl+" Auslösungen"); zeige(); },"serie").start(); }
-    void kameraSetze(int n){ kameraWahl.setVisibility(View.GONE); if(filmt){ sys("Erst die Aufnahme stoppen"); return; } serie=false; kameraModus=n; kamModusMs=uhr(); if(linkAuf) sende(APP,CAM,0x40,0x02,0xe1,new byte[]{KCODE[n]},"Modus "+KNAME[n]); frischeUI(); }
+    void kameraSetze(int n){ kameraWahl.setVisibility(View.GONE); if(filmt){ sys("Erst die Aufnahme stoppen"); return; } if(linkAuf&&!kameraFrei()) return; serie=false; kameraModus=n; kamModusMs=uhr(); if(linkAuf) sende(APP,CAM,0x40,0x02,0xe1,new byte[]{KCODE[n]},"Modus "+KNAME[n]); frischeUI(); }
     void ausloesen(){
-        if(!linkAuf){ sys("Kein Controller verbunden"); return; }
+        if(!linkAuf){ sys("Kein Controller verbunden"); return; } if(!kameraFrei()) return;
         if(filmt){ sende(APP,CAM,0x40,0x02,0x02,new byte[]{0x00},"STOP"); return; }
         if(serie){ serie=false; return; } if(kameraModus==0&&takt_s>0){ serieStart(); return; }
         final int n=kameraModus; kamModusMs=uhr(); sende(APP,CAM,0x40,0x02,0xe1,new byte[]{KCODE[n]},"Modus "+KNAME[n]);
@@ -857,6 +903,7 @@ public class MainActivity extends Activity {
         if(n==1) kameraBlatt();
         if(n==2){ titel("Verbindung"); wert("Steuerung",()->frisch(funkAufMs)?funkAuf+" %":"–"); wert("Bild",()->frisch(funkAbMs)?funkAb+" %":"–"); wert("Bildrate§Funk",()->frisch(rateMs)?String.format(L,"%.1f Mbit/s",rate):"–"); wert("Kanal",()->frisch(kanalMs)?""+kanal:"–"); wert("Region",()->land==null?"–":land+norm(land));
             titel("Strom vom Controller"); schalter("Laden verweigern",nichtLaden,an -> { nichtLaden=an; getSharedPreferences("app",0).edit().putBoolean("nichtLaden",an).apply(); ladesperre.setze(an&&linkAuf); }); wert("Laden",()->!nichtLaden?"erlaubt":!linkAuf?"Controller nicht verbunden":ladesperre.stand); hinweis("Schont den Akku des Controllers. Braucht Root. Unter "+Ladesperre.AKKU_AUF+" % Akku lädt das Gerät trotzdem.");
+            beobachterBlatt();
             titel("Übertragung ins WLAN"); hinweis("Zeigt das Livebild in VLC auf anderen Geräten im Heimnetz."); aktion(live.an()?"Übertragung stoppen":"Übertragung starten",live.an()?ROT:BLAU,v -> { liveToggle(); blattAuf(2); }); wert("Zuschauer",()->live.an()?""+live.zuschauer():"–"); }
         if(n==3){ titel("Mission"); wert("Geplant",()->missionInfo==null?"nein":"ja"); wert("Fortschritt",()->!stueckweise()?(flieger.fliegt?flieger.runden+" Runden":"–"):flieger.erreicht==0?missionZahl()+" Punkte":flieger.erreicht+" von "+missionZahl()); TextView mi=hinweis(""); blattWerte.add(()->{ String x=missionInfo==null?"Noch keine Mission.":missionInfo; Sprache.setze(mi,x); });
             aktion("1   Auf der Karte planen",FELD,v -> planerAuf()); aktion(flieger.erreicht>0?"2   Mission fortsetzen":"2   Mission fliegen",BLAU,v -> missionStart()); if(flieger.erreicht>0&&!flieger.fliegt){ hinweis("Weiter geht es ab Punkt "+(Flieger.ab(flieger.erreicht,missionZahl())+1)+"."); aktion("Von vorn beginnen",FELD,v -> { if(flieger.fliegt) return; flieger.ende(); flieger.erreicht=0; merkeMission(); blattAuf(3); }); } else hinweis("Die App fliegt die Drohne selbst. Controller und dieses Gerät müssen verbunden bleiben, die App im Vordergrund. Abbrechen mit STOPP"+(knueppelDa()?" oder einem Knüppel am Controller.":".")); aktion("Datei aus Downloads laden",0,v -> ladeMission()); }
@@ -868,8 +915,8 @@ public class MainActivity extends Activity {
             titel("Flugbuch"); wert("Flüge",()->flugbuch.fluege.isEmpty()?"–":flugbuch.fluege.size()+", zusammen "+Math.round(flugbuch.gesamtSek()/60.0)+" min, "+weit(flugbuch.gesamtM())); wert("Letzter Flug",()->flugbuch.fluege.isEmpty()?"–":flugZeile(flugbuch.fluege.get(0))); aktion("Flugbuch zeigen",FELD,v -> zeigeFlugbuch());
             titel("Drohne finden"); wert("Zuletzt gemeldet",()->{ double[] o=flugbuch.ort; if(o==null) return "–"; long s=Math.max(0,(System.currentTimeMillis()-flugbuch.ortZeit)/1000); return (s<90?"vor "+s+" s":s<5400?"vor "+Math.round(s/60.0)+" min":"vor "+Math.round(s/3600.0)+" h")+", "+Math.round(o[2])+" m hoch"; }); wert("Ort",()->{ double[] o=flugbuch.ort; return o==null?"–":String.format(java.util.Locale.ROOT,"%.6f, %.6f",o[0],o[1]); }); aktion("In der Karten-App zeigen",FELD,v -> zeigeDrohne());
             hinweis("Der letzte Ort, den die Drohne gemeldet hat, auch nach einem Verbindungsabriss oder App-Neustart. Bleibt auf diesem Gerät.");
-            titel("Drohne"); wert("Akku",()->frisch(akkuMs)?akku+" %":"–"); wert("Spannung",()->frisch(akkuMs)?String.format(L,"%.2f V",spannung):"–"); wert("Startsperre",()->!frisch(osdMs)?"–":startFail==0?"keine":String.format("Code 0x%02x",startFail));
-            titel("Controller"); wert("Akku",()->frisch(rcAkkuMs)?rcAkku+" %":"–"); wert("USB",()->linkAuf?"verbunden":"getrennt"); wert("Knüppelmeldung",()->knueppelDa()?"ja":"nein");
+            titel("Drohne"); modellBlatt(); wert("Akku",()->frisch(akkuMs)?akku+" %":"–"); wert("Spannung",()->frisch(akkuMs)?String.format(L,"%.2f V",spannung):"–"); wert("Startsperre",()->!frisch(osdMs)?"–":startFail==0?"keine":String.format("Code 0x%02x",startFail));
+            titel("Controller"); wert("Akku",()->frisch(rcAkkuMs)?rcAkku+" %":"–"); wert("USB",()->linkAuf?"verbunden":"getrennt"); wert("Meldet sich als",()->{ UsbAccessory a=accessory; String d=a==null?null:a.getDescription(); return !linkAuf||a==null?"–":d==null||d.isEmpty()?a.getModel():d; }); wert("Knüppelmeldung",()->knueppelDa()?"ja":"nein");
             titel("App"); wert("Version",()->version()); aktion("Protokoll ein/aus",FELD,v -> { logAn=!logAn; logScroll.setVisibility(logAn?View.VISIBLE:View.GONE); log.setText(logText()); });
             wert("Flugprotokoll",()->{ java.io.File f=Protokoll.datei(); return f==null?"–":f.getName().replace(".txt","")+", "+Math.max(1,f.length()/1024)+" kB"; }); hinweis("Liegt unter Android/data/"+getPackageName()+"/files/flug, die letzten 12 bleiben. Keine Koordinaten darin.");
             wert("Flugdaten zum Video",()->vd!=null?"läuft, "+vd.zahl()+" Zeilen":vdLetzte==null?"–":vdLetzte); hinweis("Läuft im Flug eine Videoaufnahme, schreibt die App Untertitel (SRT) und eine Spur (GPX) nach files/videodaten. Die SRT-Datei wie das Video benennen, dann zeigt der Player Höhe, Entfernung und Tempo. Enthält Koordinaten.");
@@ -964,7 +1011,7 @@ public class MainActivity extends Activity {
     private java.util.List<String[]> vfListe; private long vfMs=0;
     /** Je Zeile {Name, Wert, "1" = in Ordnung, "0" = offen, "" = nur zur Kenntnis}. */
     java.util.List<String[]> vorflug(){ long j=uhr(); if(vfListe!=null&&j-vfMs<200) return vfListe; java.util.List<String[]> l=new java.util.ArrayList<>(); boolean daten=frisch(osdMs)&&j-osdMs<1500, ak=frisch(akkuMs), rk=frisch(rcAkkuMs), bild=j-livebild.letztesMs<600; int g=geraetAkku();
-        l.add(new String[]{"Controller",linkAuf?"verbunden":"getrennt",linkAuf?"1":"0"}); l.add(new String[]{"Flugdaten",daten?"kommen an":"keine",daten?"1":"0"});
+        l.add(new String[]{"Controller",linkAuf?"verbunden":"getrennt",linkAuf?"1":"0"}); l.add(new String[]{"Flugdaten",daten?"kommen an":"keine",daten?"1":"0"}); int st=modell.stufe(); l.add(new String[]{"Drohne",st==Modell.UNBEKANNT?"noch nicht erkannt":st==Modell.GEFLOGEN?modell.name():modell.name()+", "+Modell.stand(modell.typ(),frei),st==Modell.ANZEIGE?"":st==Modell.UNBEKANNT||autoSperre()!=null?"0":"1"});
         l.add(new String[]{"GPS",sats+" Satelliten",daten&&sats>=8&&(lat!=0||lon!=0)?"1":"0"}); l.add(new String[]{"Startpunkt",heimOk?"gesetzt":"noch nicht gesetzt",heimOk?"1":"0"});
         l.add(new String[]{"Akku Drohne",ak?akku+" %":"–",ak&&akku>=Math.max(30,Flieger.AKKU_MIN+5)?"1":"0"}); l.add(new String[]{"Akku Controller",rk?rcAkku+" %":"–",rk&&rcAkku>=20?"1":"0"}); l.add(new String[]{"Akku dieses Geräts",g<0?"–":g+" %",g<0?"":g>=20?"1":"0"});
         l.add(new String[]{"Speicherkarte",fotosFrei<0?"unbekannt":fotosFrei==0?"voll oder fehlt":"Platz für "+fotosFrei+" Fotos",fotosFrei<0?"":fotosFrei>0?"1":"0"});

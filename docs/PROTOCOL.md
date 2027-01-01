@@ -70,7 +70,13 @@ Byte offsets into the payload:
 | 30 | flight mode | byte & 0x7f |
 | 32 | status word | bit 0x01 = in-simulation |
 | 36 | satellites | byte |
+| 47 | layout version | byte 48 is only valid from 2 on |
+| 48 | **drone type** | 107 = Mini 4K, 63 = Mini 2, 88 = Mini 2 SE, others in `Modell.java` |
 | 52 | controlling device | 0=RC, 1=APP, 2=ONBOARD, 3=CAM |
+
+The type byte read 107 in all of roughly 32,000 records of my Mini 4K; the numbers of the other
+models come from `dji-log-parser`. The text in the version reply `00/01` is no use for this: my
+Mini 4K answers `WM161` there, the code of the Mini 2.
 
 Pitch@24 / roll@26 were verified against recordings: with the aircraft flat and the gimbal
 swept via `04/05`, bytes 24/26 stayed constant (so they track the **airframe**, not the

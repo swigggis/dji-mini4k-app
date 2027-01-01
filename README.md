@@ -23,6 +23,9 @@ Dronelink and friends cannot fly it. This project skips the SDK entirely and spe
 > with, endorsed by, or connected to DJI**. "DJI", "Mini 4K" and "RC-N1C" are trademarks of
 > their respective owner, used here only to say what the code talks to.
 
+**You own a different DJI drone?** Then you can help a lot with a two-minute recording on the
+table: [How can you contribute?](#how-can-you-contribute)
+
 ---
 
 ## ⚠️ Safety and legal — read this first
@@ -56,13 +59,26 @@ your own aircraft, at your own risk.
 
 ## Status (be honest about what has actually flown)
 
-**All releases, v5.0 to v5.4, are tested and working.** The current release is v5.4. I have
-tested each release and all its functions work: manual virtual sticks, photo and video
-missions, the follow modes with the camera tracking the subject, the short-video moves,
-the phone layout, the language pack, the adjustable battery stop, and what came with 5.3
-and 5.4 (listed below). 5.1 and 5.2 I flew on my Galaxy Tab A7 on 30 Dec 2026.
+**All releases, v5.0 to v5.5, are tested and working.** The current release is v5.5. On my
+Mini 4K that covers manual virtual sticks, photo and video missions, the follow modes with
+the camera tracking the subject, the short-video moves, the phone layout, the language
+pack, the adjustable battery stop, and what came with 5.3 and 5.4 (listed below). 5.1 and
+5.2 I flew on my Galaxy Tab A7 on 30 Dec 2026. New in 5.5 is the drone detection, and many
+people on Reddit told me that it works with their drones.
 `docs/FIRST-FLIGHT.md` is the procedure I use for a first flight on a new device or after
 a larger update.
+
+**Which drones:**
+
+| Drone | What the app does |
+|---|---|
+| Mini 4K | everything |
+| Mini 2, Mini 2 SE | live view, flight data and camera right away; flying only after the self-test (see [New in 5.5](#new-in-55)) |
+| more than 50 other DJI models | recognised and shown, as far as they send the same format; the app sends them no flight commands |
+
+I have no confirmed flight with a Mini 2 or Mini 2 SE yet, that is why they stay locked until
+the self-test passes. Every other model needs a dump first, see
+[How can you contribute?](#how-can-you-contribute)
 
 **Known weak spots:** animals are detected poorly; two similar-looking people can be
 swapped for a few seconds (the app pauses and asks instead of silently switching); in
@@ -131,6 +147,25 @@ limit, and sends you to DJI Fly — it does not defeat the gate. Once released, 
 - A "Measure" recorder button that logs everything but video, to tune the controllers
   against the real aircraft after a test flight.
 - STOP (hover, pilot takes over) and LAND actions; wind watchdog.
+
+### New in 5.5
+
+- **Drone detection**: the app reads the type from the flight data and knows which drone is
+  connected (Info → Drone).
+- **Mini 2 and Mini 2 SE, step by step**: first a bench test on the ground without propellers
+  (flight data, battery, controller sticks, take control and hand it back). Then the
+  on-screen sticks, at most 3 m/s and 15 m high, with a check that the drone really moves
+  the way it was told on every axis. Only after that are automatic flights unlocked.
+- **All other models are display only**: one gate in front of the USB cable makes sure that
+  no flight command goes out. STOP and LAND are never blocked while the app could be in control.
+- **PC link** (Radio → PC link): passes the live view and flight data to a program on your
+  computer, read-only, over `adb`. `tools/observer.py` records, replays, grabs a still and
+  exports the track as CSV.
+- **Fixed**: a recording you started yourself before the first waypoint was stopped at the
+  last one. Now it is left alone.
+
+Detection, the Mini 2 idea and the PC link started in the forks of dennisahlqvist and
+WebWalker3D (see [`THIRD_PARTY.md`](THIRD_PARTY.md)).
 
 ### New in 5.4
 
@@ -277,12 +312,68 @@ standalone offline Leaflet map planner that exports a mission file.
 
 ---
 
+## How can you contribute?
+
+I only own a Mini 4K. For every other drone I depend on what you send me.
+
+- **Open a PR.** Fixes, features, docs, translations (`app/assets/sprachen.txt`, native
+  speakers wanted).
+- **Send me dumps.** A dump is a recording of what your drone and controller say to each
+  other. It shows me what your model does differently. I check every dump I get and work it
+  into the app.
+- **Or fork this repo and put your dumps into your fork.** I go through the forks, a good
+  part of 5.5 came from there.
+
+### Make your own dump, step by step
+
+No flight needed. You need an Android phone, a computer with
+[adb](https://developer.android.com/tools/adb) and Python 3, and this repository.
+
+1. **Take the propellers off.**
+2. Install the APK from the [latest release](https://github.com/swigggis/dji-mini4k-app/releases/latest).
+   Close DJI Fly, switch on controller and drone, plug the phone into the controller and open
+   the app.
+3. Tap **Measure** on the right. The button turns red and counts the time.
+4. For about two minutes: push one stick at a time slowly to every end (never both into the
+   lower corners, that starts the motors), turn the camera wheel, take a photo and a short
+   video with the buttons on the controller, go through the flight modes.
+5. Tap **Measure** again. It says "Measurement saved".
+6. Copy it to the computer:
+   `adb pull /sdcard/Android/data/de.mini4k.bruecke/files/messung`
+7. Clean it: `python3 tools/scrub_dump.py messung/*.m4k.gz`
+
+   **The raw file contains your GPS position and serial numbers, so please never upload it.**
+   The script takes out position, serial numbers, Wi-Fi name and password, checks the result
+   and writes a `.clean.duml.gz`.
+8. Put the `.clean.duml.gz` into `dumps/<your drone>/`, add a few lines (drone, controller,
+   firmware, phone) and open a PR. Or push it to your fork.
+
+### Even better: record DJI Fly (rooted phone)
+
+The app only sees what a drone reports by itself. Which commands it *accepts* shows up only
+when DJI Fly talks to it. With root and `strace` on the phone:
+
+```
+adb push tools/record_dji_fly.sh /data/local/tmp/
+adb shell su -c "sh /data/local/tmp/record_dji_fly.sh 120"
+adb pull /data/local/tmp/dji-dump
+python3 tools/strace2duml.py dji-dump capture.duml
+python3 tools/scrub_dump.py capture.duml
+```
+
+Use DJI Fly during the 120 seconds, one thing at a time (photo, video, zoom, gimbal, settings)
+and write down the order. How it works, and a way without root, is in
+[`docs/WIRING.md`](docs/WIRING.md).
+
+---
+
 ## Repository layout
 
 ```
 app/        Android app source (package de.mini4k.bruecke), no Gradle
 planner/    standalone Leaflet mission planner (exports mission JSON)
-tools/      passive DUML analysis tools (Python) + opcode name table
+tools/      passive DUML analysis tools (Python) + opcode name table, scrub_dump.py
+dumps/      cleaned recordings of other drones (yours are welcome)
 docs/       PROTOCOL, FINDINGS, WIRING, FIRST-FLIGHT
 BUILD.md    toolchain + build instructions
 fetch-deps.sh  downloads ONNX Runtime (MIT)

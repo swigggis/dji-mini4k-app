@@ -27,6 +27,17 @@ authors and keeps its own license; all are GPL-compatible.
   their short labels are treated here as factual protocol identifiers for interoperability;
   the dissector *code* is not included. Credit for the opcode map goes to that project.
 
+- **dji-log-parser** (dronerefly/dji-log-parser), MIT.
+  The list of drone type numbers and model names in `Modell.java`.
+
+## Forks of this project
+
+- **dennisahlqvist**, GPL-3.0: the branches for the Mini 2 and Air 3 gave the idea for drone
+  detection and the Mini 2 support in 5.5. Written anew here.
+- **WebWalker3D / Project-Icarus**, GPL-3.0: `tools/observer.py` and the PC link
+  (`Beobachter.java`, wire format ICARUS1) and the recording logic for missions
+  (`Missionsfilm.java`) are based on it.
+
 ## Data fetched at runtime (not bundled)
 
 - **Elevation for "height above ground" (since 5.4):** Terrain Tiles in Terrarium format
@@ -36,7 +47,8 @@ authors and keeps its own license; all are GPL-compatible.
 ## Not included on purpose
 
 - No decompiled or extracted DJI Fly code, resources or assets (DJI's copyright).
-- No signing keys, no captured flight recordings, no device serial numbers.
+- No signing keys, no raw flight recordings, no device serial numbers. `dumps/` only takes
+  recordings cleaned with `tools/scrub_dump.py`.
 
 ## Trademarks
 

@@ -21,6 +21,7 @@ final class Livebild {
     synchronized void start(Surface s){ stopp(); q.clear(); Thread t=new Thread(()->lauf(s),"livebild"); th=t; t.start(); }
     synchronized void stopp(){ Thread t=th; th=null; if(t!=null){ t.interrupt(); try{ t.join(800); }catch(InterruptedException e){} } }
 
+    /** Erwartete Bildgroesse fuer den Decoder, je Drohne (seit 5.5); was wirklich kommt, steht in echt. */ volatile int breite=1280, hoehe=720; volatile String echt="1280 × 720";
     /** Laeuft das Geraet mit den schnellen Einstellungen nicht an, geht es ohne sie weiter. */
     private volatile boolean einfach=false;
     /** H.265 lief mit dem Hardware-Decoder nicht an: Software-Decoder versuchen (wechselt bei jedem Fehlstart). */
@@ -37,7 +38,7 @@ final class Livebild {
                 final boolean sw=!avc&&weich;                 // H.265 ohne Schluesselbild: Manche Hardware-Decoder (MediaTek) liefern dann nie ein Bild, der Software-Decoder vielleicht schon
                 if(sw) for(String n:new String[]{"c2.android.hevc.decoder","OMX.google.hevc.decoder"}) try{ c=MediaCodec.createByCodecName(n); break; }catch(Exception e){ c=null; }
                 if(c==null) c=MediaCodec.createDecoderByType(art);
-                MediaFormat f=MediaFormat.createVideoFormat(art,1280,720); f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,1<<20);
+                MediaFormat f=MediaFormat.createVideoFormat(art,breite,hoehe); f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,1<<20);
                 if(schnell){ if(android.os.Build.VERSION.SDK_INT>=30) f.setInteger("low-latency",1); f.setInteger(MediaFormat.KEY_PRIORITY,0); f.setInteger(MediaFormat.KEY_OPERATING_RATE,240); }   // hoeherer Takt: 16 -> 9 ms je Bild
                 c.setCallback(l,h); c.configure(f,s,null,0); c.start(); Protokoll.i(MainActivity.TAG,"LIVEBILD Decoder "+c.getName()+(schnell?"":" (einfach)")); l.seit=MainActivity.uhr();
                 while(th==Thread.currentThread()&&l.fehler==null){
@@ -65,6 +66,6 @@ final class Livebild {
                 synchronized(neu){ letztesMs=seit=j; letztesAn=bi.presentationTimeUs/1000; bilder++; neu.notifyAll(); } Rekorder.zahlen('D',letztesAn,q.size(),verworfen); lief=true; offen.set(0); decMs+=(Math.max(0,j-letztesAn)-decMs)*0.05;
             }catch(IllegalStateException e){ if(!zu) fehler=e; } }
         @Override public void onError(MediaCodec c,MediaCodec.CodecException e){ fehler=e; }
-        @Override public void onOutputFormatChanged(MediaCodec c,MediaFormat f){}
+        @Override public void onOutputFormatChanged(MediaCodec c,MediaFormat f){ try { int b=f.containsKey("crop-right")?f.getInteger("crop-right")-f.getInteger("crop-left")+1:f.getInteger(MediaFormat.KEY_WIDTH), h=f.containsKey("crop-bottom")?f.getInteger("crop-bottom")-f.getInteger("crop-top")+1:f.getInteger(MediaFormat.KEY_HEIGHT); echt=b+" × "+h; } catch(RuntimeException e){} }
     }
 }
