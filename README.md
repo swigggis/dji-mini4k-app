@@ -1,4 +1,4 @@
-# Mini4K Bridge — scripted control for the DJI Mini 4K (no SDK)
+# DUML 4K — scripted control for the DJI Mini 4K (no SDK)
 
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/swiggis)
 
@@ -9,11 +9,15 @@ features DJI never gave this model: a live map, waypoint-style photo missions
 tilt readout, and manual virtual-stick flight — all driven by the phone/tablet and sent
 down the controller's cable.
 
-![The app's live overlay composited onto a real aerial from the drone](docs/img/aerial_tracking.jpg)
+![Flight view of version 6.0 on a tablet](docs/img/flight_tablet.jpg)
 
-<sub>*Illustration — the app's live overlay (on-device detection + telemetry) composited onto a
-real aerial shot by the drone, to show the look. Houses are blurred and all image metadata is
-stripped. Genuine, unretouched in-app screenshots are further down.*</sub>
+<sub>*Real, unretouched screenshot of version 6.0 on a tablet-sized Android. It shows the test
+build of the app: the flight data come from the built-in simulator and the live view is a still
+aerial photo, because I have not flown 6.0 yet. More screenshots are
+[further down](#screenshots).*</sub>
+
+Up to 5.5 the app was called *Mini4K Bridge*. Since 6.0 it is **DUML 4K** with its own icon; it
+is the same app and the same package, so it installs as an update.
 
 The Mini 4K (like the Mini 2 SE, Flip and Neo) was left out of DJI's SDK, so Litchi,
 Dronelink and friends cannot fly it. This project skips the SDK entirely and speaks DJI's
@@ -59,8 +63,13 @@ your own aircraft, at your own risk.
 
 ## Status (be honest about what has actually flown)
 
-**All releases, v5.0 to v5.5, are tested and working.** The current release is v5.5. On my
-Mini 4K that covers manual virtual sticks, photo and video missions, the follow modes with
+**All releases, v5.0 to v5.5, are tested and working.** The current release is **v6.0**: a
+new interface on top of the flight code of 5.5, which I left untouched (see
+[New in 6.0](#new-in-60)). I have not flown 6.0 yet. What I checked so far, I checked on an
+Android in tablet and phone size with the built-in simulator; the release notes list it. If
+you want the last version I have flown myself, take v5.5.
+
+On my Mini 4K the flown versions cover manual virtual sticks, photo and video missions, the follow modes with
 the camera tracking the subject, the short-video moves, the phone layout, the language
 pack, the adjustable battery stop, and what came with 5.3 and 5.4 (listed below). 5.1 and
 5.2 I flew on my Galaxy Tab A7 on 30 Dec 2026. New in 5.5 is the drone detection, and many
@@ -133,9 +142,12 @@ limit, and sends you to DJI Fly — it does not defeat the gate. Once released, 
 
 ## Features
 
-- Live camera view with a DJI-Fly-style overlay; live map that follows the aircraft; in
-  mission mode the planned route is drawn on the map; a Sony-style white tilt strip in the
-  image (gimbal pitch + bank line). All overlays individually toggleable.
+- Live camera view with the flight display on top: status, radio, satellites and battery in
+  the top bar, a roll arc, a horizon line and a gimbal tilt scale in the image, a radar or a
+  live map that follows the aircraft, and height, distance, climb and ground speed in one box.
+  In mission mode the planned route is drawn on the map. The overlays can be switched off one
+  by one, and one button cycles three display modes (everything / battery, radio and flight
+  data / image only).
 - Manual virtual-stick flight (Cine / Default / Sport profiles).
 - On-device detection + tracking (6 modes: follow, orbit, side, lead, fixed-bearing,
   turn-only), short-video moves, search patterns, and profiles.
@@ -147,6 +159,39 @@ limit, and sends you to DJI Fly — it does not defeat the gate. Once released, 
 - A "Measure" recorder button that logs everything but video, to tune the controllers
   against the real aircraft after a test flight.
 - STOP (hover, pilot takes over) and LAND actions; wind watchdog.
+
+### New in 6.0
+
+A new interface. Flight behaviour, the commands to the drone, the limits and the warning
+thresholds are exactly those of 5.5.
+
+- **New look on tablet and phone**: dark glass panels over the live view, one accent colour,
+  the Inter typeface with digits of equal width so that numbers do not jump. Every view got
+  it: flight view, menus, planner, follow bar, confirmations, big map.
+- **Flight view**: a top bar with the state, the flight mode, radio and satellites, and the
+  drone battery as a ring with the remaining minutes. In the image a roll arc (green up to
+  12°, yellow beyond), the horizon line and the gimbal tilt scale. Bottom left the radar or
+  the live map, next to it the flight data: H is the height with climb or sink, D is the
+  distance to the home point with the ground speed.
+- **STOP and LAND NOW** sit on their own base at the same place in every state, and they are
+  not smaller than before. Nothing covers them.
+- **Display modes**: the new button at the bottom right switches between everything, image
+  only, and battery, radio and flight data, like on a camera. STOP, LAND NOW, messages and
+  the on-screen sticks stay in every mode, and so does the top bar while a value is critical.
+- **Critical values** are white on red (drone battery, controller battery, radio,
+  satellites). Red is reserved for STOP, LAND NOW, a running recording and critical values.
+  Nothing is told by colour alone.
+- **Tablet**: Photo, Video and AEB sit in a capsule next to the shutter instead of a popup.
+  Narrower tablets (1280 dp and below) get their own arrangement, portrait works too.
+- **New name and icon**: the app is now called DUML 4K and has its own icon. The package is
+  the same, so it installs over 5.x with the same signing key.
+- **Frosted glass** (Flight → Display): only offered on Android versions that can blur the
+  live view behind the panels, off by default. I have not measured it on a device yet.
+
+What did not change: of the 54 source files of 5.5, 43 are byte-identical in 6.0. In the
+other eleven I only changed drawing and layout, and two new files hold the colours and the
+frosted glass. In the main file every function that sends, receives or controls is
+untouched; I compared them one by one.
 
 ### New in 5.5
 
@@ -257,34 +302,60 @@ Tracking and missions stay disabled in mountain mode.
 
 ## Screenshots
 
-**Map mission planner — built into the app.** Draw an area for a photo grid (orthophoto or
+All images are real, unretouched screenshots of version 6.0 on an Android in tablet and phone
+size. They show the test build: same code, but the built-in simulator instead of a drone and
+a still aerial photo as the live view. The map shows a random place in Berlin; it is only a
+background for the pictures, not a place to fly (map data © basemap.de / BKG, ©
+OpenStreetMap).
+
+**Flight view on a phone.** The buttons sit in the bars next to the image, STOP and LAND NOW
+between flight data and camera values.
+
+![Flight view on a phone](docs/img/flight_phone.jpg)
+
+**Display modes.** One button at the bottom right: everything, then image only, then battery,
+radio and flight data.
+
+<table>
+<tr>
+<td width="33%"><img src="docs/img/flight_tablet.jpg" alt="Display mode: everything"><br><sub><em>Everything</em></sub></td>
+<td width="33%"><img src="docs/img/view_clean.jpg" alt="Display mode: image only"><br><sub><em>Image only. STOP and LAND NOW stay.</em></sub></td>
+<td width="33%"><img src="docs/img/view_data.jpg" alt="Display mode: battery, radio and flight data"><br><sub><em>Battery, radio and flight data</em></sub></td>
+</tr>
+</table>
+
+**Live map and on-screen sticks.**
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/map_large.jpg" alt="Large live map"><br><sub><em>Tap the small map to enlarge it. It follows the aircraft and shows the mission points.</em></sub></td>
+<td width="50%"><img src="docs/img/vstick_tablet.jpg" alt="On-screen sticks"><br><sub><em>On-screen sticks (V-Stick). The flight data move between the sticks.</em></sub></td>
+</tr>
+</table>
+
+**Map mission planner, built into the app.** Draw an area for a photo grid (orthophoto or
 oblique meander) or drop a point to orbit; the app then flies every waypoint itself, since the
-Mini 4K accepts no native mission uploads. These are real, unretouched screenshots from the
-tablet (map data © basemap.de / BKG, © OpenStreetMap; a random Berlin location is shown).
+Mini 4K accepts no native mission uploads.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/img/planner_grid.png" alt="Area mapping-grid mission"><br><sub><em>Area → orthophoto grid. Line spacing is derived from the overlap and altitude you set — 96 photos, ~1.2 km, ~17 min here.</em></sub></td>
-<td width="50%"><img src="docs/img/planner_circle.png" alt="Orbit mission"><br><sub><em>Point → orbit. The gimbal faces the centre and takes a photo at every step around the circle.</em></sub></td>
+<td width="50%"><img src="docs/img/planner_grid.jpg" alt="Area mapping-grid mission"><br><sub><em>Area → orthophoto grid. Line spacing comes from the overlap and altitude you set: 75 photos, about 650 m, about 12 min here.</em></sub></td>
+<td width="50%"><img src="docs/img/planner_circle.jpg" alt="Orbit mission"><br><sub><em>Point → orbit. The gimbal faces the centre and takes a photo at every step around the circle.</em></sub></td>
 </tr>
 </table>
 
-**In-app menus** — flight profiles with a return-battery estimate, the camera menu, and the
-radio page (with the root-only "refuse charging" option that spares the controller's battery,
-and one-tap live-view streaming to VLC on the LAN). Real screenshots:
+**Menus.** Flight profiles with a return-battery estimate, the camera menu, the radio page
+(with the root-only "refuse charging" option that spares the controller's battery, the PC link
+and live-view streaming to VLC on the LAN), and the follow page.
 
 <table>
 <tr>
-<td width="33%"><img src="docs/img/menu_flight.png" alt="Flight settings menu"></td>
-<td width="33%"><img src="docs/img/menu_camera.png" alt="Camera menu"></td>
-<td width="33%"><img src="docs/img/menu_radio.png" alt="Radio and link settings menu"></td>
+<td width="25%"><img src="docs/img/menu_flight.jpg" alt="Flight menu"></td>
+<td width="25%"><img src="docs/img/menu_camera.jpg" alt="Camera menu"></td>
+<td width="25%"><img src="docs/img/menu_radio.jpg" alt="Radio menu"></td>
+<td width="25%"><img src="docs/img/menu_follow.jpg" alt="Follow menu"></td>
 </tr>
 </table>
-
-**Live HUD** — a DJI-Fly-style overlay (status pill, flight data, home-radar, and a Sony-style
-gimbal-tilt strip). Shown here composited onto a real aerial, to illustrate the look:
-
-![Live HUD overlay on an aerial](docs/img/aerial_hud.jpg)
 
 ---
 
@@ -296,7 +367,8 @@ You build the APK yourself — see **[`BUILD.md`](BUILD.md)**. In short:
 2. Point the build at a toolchain (JDK 17, Android SDK build-tools 34.0.0, platform
    android-33) and run `app/build.sh`. There is no Gradle; it is a plain
    aapt2 → javac → d8 → zipalign → apksigner pipeline.
-3. Install on an Android device, plug in the RC-N1C, and Android will offer the app.
+3. Install on an Android device, plug in the RC-N1C, and Android will offer the app
+   ("DUML 4K").
 
 A prebuilt APK is attached to the GitHub **release** for convenience. It is **debug-signed**
 — rebuild and sign it with your own key if you want to trust it.
@@ -394,5 +466,6 @@ If this project is useful to you, you can support my work on Ko-fi:
 Project code: **GPL-3.0** (see [`LICENSE`](LICENSE)) — anything you distribute that builds on
 it must stay open under the same license. Third-party components and the sources of
 the protocol knowledge are credited in [`THIRD_PARTY.md`](THIRD_PARTY.md) — notably the
-ONNX Runtime (MIT), the NanoDet-Plus model (Apache-2.0), Leaflet (BSD-2), and the
-`dji-firmware-tools` project, whose opcode table the human-readable names come from.
+ONNX Runtime (MIT), the NanoDet-Plus model (Apache-2.0), Leaflet (BSD-2), the Inter typeface
+(SIL Open Font License 1.1), and the `dji-firmware-tools` project, whose opcode table the
+human-readable names come from.

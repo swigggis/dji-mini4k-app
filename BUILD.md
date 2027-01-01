@@ -71,7 +71,7 @@ binary, and never reuse someone else's keystore.
 adb install -r app/mini4k-bruecke.apk
 ```
 
-Plug the RC-N1C into the Android device. Android will offer "Mini4K Bridge" as the handler
+Plug the RC-N1C into the Android device. Android will offer "DUML 4K" as the handler
 for the accessory (because the app registers DJI's accessory filter strings). Allow it, and
 optionally tick "always open".
 

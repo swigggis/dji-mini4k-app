@@ -171,7 +171,6 @@ Histogramm|Histogram|Histograma|Histogramme|Istogramma|Histograma
 SD-Karte frei|Free on SD card|Libre en la SD|Libre sur la carte SD|Libero sulla SD|Livre no cartão SD
 # GB, # Fotos|# GB, # photos|# GB, # fotos|# Go, # photos|# GB, # foto|# GB, # fotos
 # GB|# GB|# GB|# Go|# GB|# GB
-SD # GB|SD # GB|SD # GB|SD # Go|SD # GB|SD # GB
 ● # Fotos|● # photos|● # fotos|● # photos|● # foto|● # fotos
 läuft|running|en curso|en cours|in corso|em andamento
 Livebild|Live view|Imagen en directo|Image en direct|Immagine live|Imagem ao vivo
@@ -1216,3 +1215,11 @@ Gibt Livebild und Flugdaten an ein Programm auf einem Computer (observer.py), nu
 Sitzungsschlüssel, nicht weitergeben:|Session key, do not share:|Clave de sesión, no la compartas:|Clé de session, à ne pas partager :|Chiave di sessione, non condividerla:|Chave de sessão, não compartilhe:
 Computer|Computer|Ordenador|Ordinateur|Computer|Computador
 Ausgelassene Bilder|Skipped frames|Fotogramas omitidos|Images sautées|Fotogrammi saltati|Quadros ignorados
+// ---- Seit 6.0: Ansicht umschalten, Milchglas ----
+Anzeige umschalten|Switch display|Cambiar la vista|Changer l'affichage|Cambia visualizzazione|Alternar a exibição
+Anzeige: nur das Bild|Display: image only|Pantalla: solo la imagen|Affichage : image seule|Schermo: solo l'immagine|Exibição: só a imagem
+Anzeige: Akku, Funk und Flugdaten|Display: battery, radio and flight data|Pantalla: batería, radio y datos de vuelo|Affichage : batterie, radio et données de vol|Schermo: batteria, radio e dati di volo|Exibição: bateria, rádio e dados de voo
+Anzeige: alles|Display: everything|Pantalla: todo|Affichage : tout|Schermo: tutto|Exibição: tudo
+Milchglas|Frosted glass|Vidrio esmerilado|Verre dépoli|Vetro smerigliato|Vidro fosco
+Milchglas: Das System zeichnet das Livebild hinter den Glasflächen weich. Noch an keinem Gerät gemessen. Wird das Bild träge, wieder ausschalten.|Frosted glass: the system blurs the live view behind the glass panels. Not measured on any device yet. If the image gets sluggish, switch it off again.|Vidrio esmerilado: el sistema difumina la imagen en vivo detrás de los paneles. Aún no se ha medido en ningún dispositivo. Si la imagen se vuelve lenta, desactívalo de nuevo.|Verre dépoli : le système floute l'image en direct derrière les panneaux. Pas encore mesuré sur un appareil. Si l'image devient lente, désactivez-le.|Vetro smerigliato: il sistema sfoca l'immagine live dietro i pannelli. Non ancora misurato su alcun dispositivo. Se l'immagine diventa lenta, disattivalo di nuovo.|Vidro fosco: o sistema desfoca a imagem ao vivo atrás dos painéis. Ainda não foi medido em nenhum aparelho. Se a imagem ficar lenta, desligue-o de novo.
+Milchglas geht auf diesem Gerät nicht|Frosted glass does not work on this device|El vidrio esmerilado no funciona en este dispositivo|Le verre dépoli ne fonctionne pas sur cet appareil|Il vetro smerigliato non funziona su questo dispositivo|O vidro fosco não funciona neste aparelho

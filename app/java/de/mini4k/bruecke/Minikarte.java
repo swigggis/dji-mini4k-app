@@ -16,16 +16,16 @@ import java.util.Locale;
  *  Eigene Kartendaten, aber derselbe Plattenordner wie der Planer: einmal geladene Kacheln sind draussen ohne Internet da. */
 final class Minikarte extends FrameLayout implements KartenView.Gast {
     final MainActivity m; final Kartendaten daten; final KartenView karte; private final float d;
-    private final Paint q=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint q=new Paint(Paint.ANTI_ALIAS_FLAG); private final Stil.Pfeil pfeil=new Stil.Pfeil(); private final Path weg=new Path(), keil=new Path(); private final float ecke;
     boolean gross=false, folgt=true; private final boolean handy; private final double zoomKlein, zoomGross=18;
     private final LinearLayout knoepfe; private final RundKnopf bEbene;
 
     Minikarte(MainActivity m){ super(m); this.m=m; d=getResources().getDisplayMetrics().density; handy=m.flach(); zoomKlein=handy?16.4:17;
         daten=new Kartendaten(new File(m.getFilesDir(),"karten"),()->m.ui.post(this::ladeFertig));
-        karte=new KartenView(m,daten,this); karte.ebene=Kartendaten.KARTE; karte.zoom=zoomKlein; karte.knapp=handy; if(handy) karte.quelleX=30;
+        karte=new KartenView(m,daten,this); karte.ebene=Kartendaten.KARTE; karte.zoom=zoomKlein; karte.knapp=true; if(handy) karte.quelleX=30;       // klein ohne Massstab und Quelle, beides steht in der grossen
         karte.beiZug=()->{ if(gross) setzeFolgt(false); };
         addView(karte,new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.MATCH_PARENT));
-        setClipToOutline(true); final float ecke=(handy?10:14)*d;
+        setClipToOutline(true); ecke=(handy?14:18)*d; setWillNotDraw(false);
         setOutlineProvider(new ViewOutlineProvider(){ public void getOutline(View v,android.graphics.Outline o){ o.setRoundRect(0,0,v.getWidth(),v.getHeight(),ecke); } });
 
         knoepfe=new LinearLayout(m); knoepfe.setOrientation(LinearLayout.VERTICAL); knoepfe.setVisibility(GONE);
@@ -35,7 +35,7 @@ final class Minikarte extends FrameLayout implements KartenView.Gast {
         ebeneText(); addView(knoepfe,new LayoutParams(LayoutParams.WRAP_CONTENT,LayoutParams.WRAP_CONTENT,Gravity.TOP|Gravity.RIGHT));
     }
     private RundKnopf knopf(int sym,String t,OnClickListener l){ RundKnopf b=new RundKnopf(m,sym,t,l); b.setze(sym,"",RundKnopf.GLAS,0xffffffff); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(46),dp(46)); p.setMargins(dp(5),dp(5),dp(5),0); knoepfe.addView(b,p); return b; }
-    private void ebeneText(){ bEbene.setze(Symbol.EBENE,"",RundKnopf.GLAS,karte.ebene==Kartendaten.LUFT?0xff7fd0ff:0xffffffff); }
+    private void ebeneText(){ bEbene.setze(Symbol.EBENE,"",RundKnopf.GLAS,karte.ebene==Kartendaten.LUFT?Stil.MINT:0xffffffff); }
     private int dp(int v){ return (int)(v*d); }
     void ende(){ daten.ende(); }
     private void ladeFertig(){ if(getVisibility()==VISIBLE) karte.invalidate(); }
@@ -45,10 +45,13 @@ final class Minikarte extends FrameLayout implements KartenView.Gast {
     private void zentriere(){ double[] o=ort(); if(o!=null) karte.hin(o[0],o[1],Math.max(karte.zoom,15)); }
     private void setzeFolgt(boolean f){ folgt=f; }
 
-    void setzeGross(boolean g){ if(g==gross) return; gross=g; karte.knapp=handy&&!g; knoepfe.setVisibility(g?VISIBLE:GONE); if(g){ setzeFolgt(true); karte.zoom=Math.max(karte.zoom,zoomGross); } else karte.zoom=zoomKlein; zentriere(); m.lage(); invalidate(); }
+    void setzeGross(boolean g){ if(g==gross) return; gross=g; karte.knapp=!g; knoepfe.setVisibility(g?VISIBLE:GONE); if(g){ setzeFolgt(true); karte.zoom=Math.max(karte.zoom,zoomGross); } else karte.zoom=zoomKlein; zentriere(); m.lage(); invalidate(); }
 
     /** 4x/s aus frischeUI: der Karte folgen und neu zeichnen. */
     void takt(){ if(getVisibility()!=VISIBLE) return; if(folgt){ double[] o=ort(); if(o!=null) karte.hin(o[0],o[1],karte.zoom); else karte.invalidate(); } else karte.invalidate(); }
+
+    /** Dieselbe helle Kante wie das Radar, ueber Karte und Knoepfen. */
+    @Override protected void dispatchDraw(Canvas c){ super.dispatchDraw(c); q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(1.2f*d); q.setColor(0x80ffffff); c.drawRoundRect(.6f*d,.6f*d,getWidth()-.6f*d,getHeight()-.6f*d,ecke-.6f*d,ecke-.6f*d,q); }
 
     // ---- Beruehrung: klein = Antippen vergroessert, kein Verschieben ----
     private float ax,ay; private long ad;
@@ -58,33 +61,28 @@ final class Minikarte extends FrameLayout implements KartenView.Gast {
             case MotionEvent.ACTION_UP: if(MainActivity.uhr()-ad<400&&Math.hypot(e.getX()-ax,e.getY()-ay)<12*d) setzeGross(true); return true; } return true; }
 
     // ---- Overlay (von KartenView.onDraw gerufen) ----
-    @Override public void male(Canvas c,Paint p){ float dd=karte.d*(karte.knapp?0.72f:1);
+    @Override public void male(Canvas c,Paint p){ float dd=karte.d*(handy&&!gross?0.72f:1); p.setShader(null); p.setPathEffect(null);
         // geflogener Weg
-        double[][] w=m.sicht.weg.zurueck(); if(w.length>1){ Path pa=new Path(); for(int i=0;i<w.length;i++){ float x=karte.px(w[i][1]), y=karte.py(w[i][0]); if(i==0) pa.moveTo(x,y); else pa.lineTo(x,y); } p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f*dd); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(0x8c6fe6a0); c.drawPath(pa,p); }
+        double[][] w=m.sicht.weg.zurueck(); if(w.length>1){ weg.rewind(); for(int i=0;i<w.length;i++){ float x=karte.px(w[i][1]), y=karte.py(w[i][0]); if(i==0) weg.moveTo(x,y); else weg.lineTo(x,y); } p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f*dd); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(Stil.alpha(Stil.GUT,.6f)); c.drawPath(weg,p); }
 
         // Solllinie der Mission
         double[][] mp=m.missionPunkte;
         if(m.zeigeSoll&&mp!=null&&mp.length>0){ int done=Math.max(0,Math.min(mp.length,m.flieger.erreicht)); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.6f*dd); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
-            for(int i=0;i+1<mp.length;i++){ boolean erledigt=i+1<=done; p.setColor(erledigt?0x663fa9ff:Anzeige.BLAU); c.drawLine(karte.px(mp[i][1]),karte.py(mp[i][0]),karte.px(mp[i+1][1]),karte.py(mp[i+1][0]),p); }
-            p.setStyle(Paint.Style.FILL); for(int i=0;i<mp.length;i++){ float x=karte.px(mp[i][1]), y=karte.py(mp[i][0]); boolean erledigt=i<done; p.setColor(0xaa101418); c.drawCircle(x,y,3.4f*dd,p); p.setColor(erledigt?0x80ffffff:Anzeige.BLAU); c.drawCircle(x,y,2.4f*dd,p);
+            for(int i=0;i+1<mp.length;i++){ boolean erledigt=i+1<=done; p.setColor(erledigt?Stil.alpha(Stil.BLAU,.4f):Stil.BLAU); c.drawLine(karte.px(mp[i][1]),karte.py(mp[i][0]),karte.px(mp[i+1][1]),karte.py(mp[i+1][0]),p); }
+            p.setStyle(Paint.Style.FILL); for(int i=0;i<mp.length;i++){ float x=karte.px(mp[i][1]), y=karte.py(mp[i][0]); boolean erledigt=i<done; p.setColor(0xaa0b1114); c.drawCircle(x,y,3.4f*dd,p); p.setColor(erledigt?0x80ffffff:Stil.BLAU); c.drawCircle(x,y,2.4f*dd,p);
                 if(i==done&&m.flieger.fliegt){ p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f*dd); p.setColor(0xffffffff); c.drawCircle(x,y,7*dd,p); p.setStyle(Paint.Style.FILL); } } }
 
         // Startpunkt
         { double[] fk=m.freigabeKreis(); if(fk!=null){ float x=karte.px(fk[1]), y=karte.py(fk[0]); MainActivity.maleKreis(c,p,x,y,Math.abs(karte.px(fk[1]+fk[2]/(111320*Math.cos(Math.toRadians(fk[0]))))-x),dd); } }
-        if(m.heimOk&&(m.heimLat!=0||m.heimLon!=0)){ float x=karte.px(m.heimLon), y=karte.py(m.heimLat); p.setStyle(Paint.Style.FILL); p.setColor(0xaa101418); c.drawCircle(x,y,8.5f*dd,p); p.setColor(Anzeige.WARN); c.drawCircle(x,y,7f*dd,p); p.setColor(0xff201400); p.setTypeface(Schrift.FETT); p.setTextSize(10*dd); p.setTextAlign(Paint.Align.CENTER); c.drawText("H",x,y+3.6f*dd,p); }
+        if(m.heimOk&&(m.heimLat!=0||m.heimLon!=0)){ float x=karte.px(m.heimLon), y=karte.py(m.heimLat); p.setStyle(Paint.Style.FILL); p.setColor(0xaa0b1114); c.drawCircle(x,y,10*dd,p); Stil.heim(c,p,x,y,8.5f*dd); }
 
-        // Drohne
+        // Drohne: dasselbe Zeichen wie im Radar, davor das Blickfeld
         double[] o=ort(); if(o!=null){ float x=karte.px(m.lon), y=karte.py(m.lat); boolean kurs=!Double.isNaN(m.kurs);
-            if(kurs){ c.save(); c.rotate((float)m.kurs,x,y);
-                p.setStyle(Paint.Style.FILL); p.setColor(0x4635d07f); Path keil=new Path(); keil.moveTo(x,y); keil.lineTo(x-13*dd,y-30*dd); keil.lineTo(x+13*dd,y-30*dd); keil.close(); c.drawPath(keil,p);   // Blickrichtung
-                Path pf=new Path(); pf.moveTo(x,y-10*dd); pf.lineTo(x+7*dd,y+7*dd); pf.lineTo(x,y+3.5f*dd); pf.lineTo(x-7*dd,y+7*dd); pf.close();
-                p.setColor(0xff0c3d22); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.2f*dd); c.drawPath(pf,p); p.setStyle(Paint.Style.FILL); p.setColor(Anzeige.GUT); c.drawPath(pf,p); c.restore(); }
-            else { p.setStyle(Paint.Style.FILL); p.setColor(0xff0c3d22); c.drawCircle(x,y,7.5f*dd,p); p.setColor(Anzeige.GUT); c.drawCircle(x,y,5.5f*dd,p); } }
+            if(kurs){ c.save(); c.rotate((float)m.kurs,x,y); keil.rewind(); keil.moveTo(x,y); keil.lineTo(x-24*dd,y-34*dd); keil.lineTo(x+24*dd,y-34*dd); keil.close(); p.setStyle(Paint.Style.FILL); p.setColor(Stil.alpha(Stil.GUT,.30f)); c.drawPath(keil,p); c.restore(); pfeil.male(c,p,x,y,(float)m.kurs,.8f*dd); }
+            else { p.setStyle(Paint.Style.FILL); p.setColor(0xffffffff); c.drawCircle(x,y,7.5f*dd,p); p.setColor(Stil.BLAU); c.drawCircle(x,y,5.8f*dd,p); } }
 
-        // kleiner Nordpfeil
-        p.setStyle(Paint.Style.FILL); p.setColor(0x99000000); float nx=12*dd, ny=14*dd; c.drawCircle(nx,ny,10*dd,p);
-        Path n=new Path(); n.moveTo(nx,ny-7*dd); n.lineTo(nx+3.4f*dd,ny+1*dd); n.lineTo(nx-3.4f*dd,ny+1*dd); n.close(); p.setColor(Anzeige.SCHLECHT); c.drawPath(n,p);
-        p.setColor(0xccffffff); p.setStyle(Paint.Style.FILL); p.setTypeface(Schrift.FETT); p.setTextSize(8*dd); p.setTextAlign(Paint.Align.CENTER); c.drawText("N",nx,ny+8*dd,p);
+        // Norden ist oben
+        p.setStyle(Paint.Style.FILL); p.setColor(0x990b1114); float nx=14*dd, ny=14*dd; c.drawCircle(nx,ny,9.5f*dd,p); p.setColor(0xffffffff); p.setTypeface(Schrift.STARK); p.setTextSize(11*dd); p.setTextAlign(Paint.Align.CENTER); c.drawText("N",nx,ny+4*dd,p);
     }
     @Override public void tipp(double la,double lo){}
     @Override public int griff(float x,float y){ return -1; }

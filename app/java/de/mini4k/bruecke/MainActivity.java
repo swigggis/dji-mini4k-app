@@ -689,9 +689,17 @@ public class MainActivity extends Activity {
     }
 
     // ---- UI -------------------------------------------------------------------
-    static final int ROT=0xffe0303a, BLAU=0xff1f7ae0, KARTE=0xf214181d, FELD=0x1fffffff;
+    // Oberflaeche seit 6.0: Farben und Formen stehen in Stil. Diese Namen bleiben als Rollen der Knoepfe in den Menues: BLAU = Hauptaktion (Mint), FELD = zweite Wahl, ROT = etwas Laufendes anhalten.
+    static final int ROT=Stil.ROT, BLAU=Stil.MINT, KARTE=Stil.BLATT_OBEN, FELD=Stil.FELD;
+    /** Hoehe der Kopfleiste am Tablet in dp (am Handy KOPF_H). */ static final int KOPF_T=60;
+    /** Verlauf hinter der Kopfleiste, Trapezsockel unter STOPP, Kapsel Foto/Video/Reihe (beides nur am Tablet), Zahnrad. */ View schleier; Sockel sockel; LinearLayout kapsel; RundKnopf[] kArt; RundKnopf kMehr; private boolean wahlOffen=false; private int lageZust=0; /** Breite des Schirms in dp, wie lage() sie zuletzt gesehen hat (fuer den Planer). */ int schirmB=0; private int sprachNr=0;
+    /** Ansicht wie an einer Kamera, umgeschaltet mit dem Knopf unten rechts: nur das Bild | Akku, Funk und Flugdaten | alles. STOPP, SOFORT LANDEN, Meldungen und Bildschirmknueppel bleiben in jeder Ansicht, Kritisches in der Kopfleiste auch. */
+    static final int NUR_BILD=0, WENIG=1, ALLES=2; int ansicht=ALLES; RundKnopf kAnsicht;
+    void ansichtWeiter(){ ansicht=ansicht==ALLES?NUR_BILD:ansicht==NUR_BILD?WENIG:ALLES; getSharedPreferences("app",0).edit().putInt("ansicht",ansicht).apply(); sys(ansicht==NUR_BILD?"Anzeige: nur das Bild":ansicht==WENIG?"Anzeige: Akku, Funk und Flugdaten":"Anzeige: alles"); frischeUI(); }
+    /** Echtes Milchglas hinter den Glasflaechen (ab Android 17, siehe Milchglas), Vorgabe aus. */ boolean milchglas=false; private long glasStand=-1; private final java.util.ArrayList<float[]> glasListe=new java.util.ArrayList<>(); private final int[] glasOrt=new int[2];
     static final int VOLL=ViewGroup.LayoutParams.MATCH_PARENT, KNAPP=ViewGroup.LayoutParams.WRAP_CONTENT;
     View baueUI() {
+        Schrift.lade(this); milchglas=getSharedPreferences("app",0).getBoolean("milchglas",false); ansicht=getSharedPreferences("app",0).getInt("ansicht",ALLES)==WENIG?WENIG:ALLES; final boolean fl=flach(); final float D=getResources().getDisplayMetrics().density;       // nie ohne Anzeige starten
         android.widget.FrameLayout w = new android.widget.FrameLayout(this); wurzel=w; w.setBackgroundColor(0xff000000);
         android.view.SurfaceView sv = new android.view.SurfaceView(this);
         sv.getHolder().addCallback(new android.view.SurfaceHolder.Callback(){
@@ -699,55 +707,63 @@ public class MainActivity extends Activity {
             public void surfaceChanged(android.view.SurfaceHolder x,int f,int c,int d){}
             public void surfaceDestroyed(android.view.SurfaceHolder x){ livebild.stopp(); } });
         bildFlaeche=sv; w.addView(sv); w.addView(hilfe=new Hilfslinien(this),new android.widget.FrameLayout.LayoutParams(VOLL,VOLL)); w.addView(rahmen=new Rahmen(this)); w.addView(waage=new Wasserwaage(this));
+        schleier=new View(this); schleier.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xc7000000,0x6b000000,0})); w.addView(schleier, platz(VOLL,dp(fl?62:96),Gravity.TOP,0,0,0,0));
         int k=dp(300);
         w.addView(padL=new StickView(this,true), platz(k,k,Gravity.BOTTOM|Gravity.LEFT,dp(12),0,0,dp(12)));
         w.addView(padR=new StickView(this,false), platz(k,k,Gravity.BOTTOM|Gravity.RIGHT,0,0,dp(12),dp(12)));
         padL.setVisibility(View.GONE); padR.setVisibility(View.GONE);
-        w.addView(daten=new Anzeige(this,Anzeige.DATEN)); if(flach()){ w.addView(kInfo=new Anzeige(this,Anzeige.KAMERA)); Sprache.sag(kInfo,"Kameraeinstellungen"); kInfo.setVisibility(View.GONE); kInfo.setOnClickListener(v -> blattAuf(1)); }
+        if(!fl) w.addView(sockel=new Sockel(this));
+        w.addView(daten=new Anzeige(this,Anzeige.DATEN)); w.addView(kInfo=new Anzeige(this,Anzeige.KAMERA)); Sprache.sag(kInfo,"Kameraeinstellungen"); kInfo.setVisibility(View.GONE); kInfo.setOnClickListener(v -> blattAuf(1));
 
-        kopf = new LinearLayout(this); kopf.setGravity(Gravity.CENTER_VERTICAL); if(!flach()) kopf.setBackgroundColor(0x8c000000);
+        kopf = new LinearLayout(this); kopf.setGravity(Gravity.CENTER_VERTICAL);
         kopf.addView(leiste=new Anzeige(this,Anzeige.LEISTE), new LinearLayout.LayoutParams(0,VOLL,1)); leiste.setOnClickListener(v -> blattAuf(0));
-        View mehr=new RundKnopf(this,Symbol.MEHR,"",v -> { if(reiter>=0) blattZu(); else blattAuf(0); }); ((RundKnopf)mehr).setze(Symbol.MEHR,"",0,0xffffffff); Sprache.sag(mehr,"Einstellungen");
-        kopf.addView(mehr, new LinearLayout.LayoutParams(dp(56),VOLL));
-        w.addView(kopf, platz(VOLL,dp(48),Gravity.TOP,0,0,0,0));
+        kMehr=new RundKnopf(this,Symbol.RAD,"",v -> { if(reiter>=0) blattZu(); else blattAuf(0); }); kMehr.setze(Symbol.RAD,"",0,0xffffffff); Sprache.sag(kMehr,"Einstellungen");
+        kopf.addView(kMehr, new LinearLayout.LayoutParams(dp(56),VOLL));
+        w.addView(kopf, platz(VOLL,dp(fl?KOPF_H:KOPF_T),Gravity.TOP,0,0,0,0));
 
-        links = new LinearLayout(this); links.setOrientation(LinearLayout.VERTICAL);
+        links = new LinearLayout(this); links.setOrientation(LinearLayout.VERTICAL); links.setBackground(Stil.glas(D,fl?22:24).rand(fl?4:0,0));       // die Kapsel ist nur der Hintergrund, jeder Knopf bleibt eine eigene Ansicht
         kScharf=rund(links,Symbol.ZU,"Gesichert",v -> { if(scharf&&joyStrom){ sys("Erst V-Stick ausschalten"); return; } if(flieger.fliegt){ sys("Drohne fliegt selbst: erst STOPP"); return; } if(!linkAuf){ sys("Kein Controller verbunden"); return; } if(!scharf){ String nein=Modell.sperre(modell.typ(),frei); if(nein!=null){ sys(nein); return; } } scharf=!scharf; zeige(); });
         kFlug=rund(links,Symbol.START,"Start",v -> { if(motoren) landen(); else startFrage(); });
         kVStick=rund(links,Symbol.STICK,"V-Stick",v -> vstickToggle());
         kMission=rund(links,Symbol.ROUTE,"Mission",v -> { if(reiter==3) blattZu(); else blattAuf(3); });
         kFolgen=rund(links,Symbol.FOLGEN,"Folgen",v -> { if(reiter>=Folgen.AB) blattZu(); else if(!sicht.an){ if(joyStrom){ sys("Erst V-Stick ausschalten"); return; } blattZu(); sicht.schalte(true); zeige(); } else blattAuf(Folgen.AB); });
+        for(int i=0;i<links.getChildCount();i++) ((RundKnopf)links.getChildAt(i)).form(RundKnopf.ZELLE);
         w.addView(links);
 
         rechts = new LinearLayout(this); rechts.setOrientation(LinearLayout.VERTICAL); rechts.setGravity(Gravity.CENTER_HORIZONTAL);
-        kKamera=rund(rechts,Symbol.FOTO,"Foto",v -> { kameraWahl.setVisibility(kameraWahl.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE); if(reiter>=0) blattZu(); });
-        ausloeser=new Ausloeser(this,v -> ausloesen()); ausloeser.setOnLongClickListener(v -> { if(!linkAuf) return false; sende(APP,CAM,0x40,0x02,0x02,new byte[]{0x00},"STOP"); sys("Aufnahme-Stopp gesendet"); return true; }); LinearLayout.LayoutParams al=new LinearLayout.LayoutParams(dp(78),dp(78)); al.topMargin=dp(6); rechts.addView(ausloeser,al);
-        kameraText=text(12,0xffffffff); kameraText.setShadowLayer(dp(3),0,0,0xcc000000); kameraText.setGravity(Gravity.CENTER); LinearLayout.LayoutParams kl=new LinearLayout.LayoutParams(dp(96),KNAPP); kl.topMargin=dp(8); rechts.addView(kameraText,kl);
-        kMess=rund(rechts,Symbol.MESSEN,"Messen",v -> messen()); ((LinearLayout.LayoutParams)kMess.getLayoutParams()).topMargin=dp(6);
-        w.addView(rechts);
-        kameraWahl = new LinearLayout(this); kameraWahl.setBackground(flaeche(KARTE,16)); kameraWahl.setPadding(dp(8),dp(10),dp(8),dp(4)); kameraWahl.setVisibility(View.GONE);
-        for(int i=0;i<3;i++){ final int n=i; rund(kameraWahl,KSYM[i],KNAME[i],v -> kameraSetze(n)); }
+        kKamera=rund(rechts,Symbol.FOTO,"Foto",v -> { kameraWahl.setVisibility(kameraWahl.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE); if(reiter>=0) blattZu(); }); kKamera.form(RundKnopf.KACHEL); if(!fl) kKamera.setVisibility(View.GONE);       // am Tablet waehlt die Kapsel daneben
+        ausloeser=new Ausloeser(this,v -> ausloesen()); ausloeser.setOnLongClickListener(v -> { if(!linkAuf) return false; sende(APP,CAM,0x40,0x02,0x02,new byte[]{0x00},"STOP"); sys("Aufnahme-Stopp gesendet"); return true; }); rechts.addView(ausloeser,new LinearLayout.LayoutParams(dp(84),dp(84)));
+        kameraText=text(12,0xffffffff); kameraText.setTextSize(12.5f); kameraText.setTypeface(Schrift.FETT); kameraText.setShadowLayer(dp(3),0,0,0xcc000000); kameraText.setGravity(Gravity.CENTER); LinearLayout.LayoutParams kl=new LinearLayout.LayoutParams(dp(104),KNAPP); kl.topMargin=dp(5); rechts.addView(kameraText,kl);
+        kMess=rund(rechts,Symbol.MESSEN,"Messen",v -> messen()); kMess.form(fl?RundKnopf.KACHEL:RundKnopf.KREIS); ((LinearLayout.LayoutParams)kMess.getLayoutParams()).topMargin=dp(14);
+        kAnsicht=new RundKnopf(this,Symbol.SCHIRM2,"",v -> ansichtWeiter()); Sprache.sag(kAnsicht,"Anzeige umschalten"); if(fl) rechts.addView(kAnsicht,new LinearLayout.LayoutParams(dp(44),dp(44)));       // am Handy unten in der rechten Spalte, am Tablet in der Ecke unten rechts
+        w.addView(rechts); if(!fl) w.addView(kAnsicht);
+        kameraWahl = new LinearLayout(this); kameraWahl.setBackground(Stil.glas(D,22)); kameraWahl.setPadding(dp(8),dp(7),dp(8),dp(7)); kameraWahl.setVisibility(View.GONE);
+        for(int i=0;i<3;i++){ final int n=i; rund(kameraWahl,KSYM[i],KNAME[i],v -> kameraSetze(n)).form(RundKnopf.INNEN); }
         w.addView(kameraWahl);
+        if(!fl){ kapsel=new LinearLayout(this); kapsel.setOrientation(LinearLayout.VERTICAL); kapsel.setBackground(Stil.glas(D,24)); kapsel.setPadding(0,dp(6),0,dp(6)); kArt=new RundKnopf[3];
+            for(int i=0;i<3;i++){ final int n=i; kArt[i]=new RundKnopf(this,KSYM[i],KNAME[i],v -> kameraSetze(n)); kArt[i].form(RundKnopf.INNEN); kapsel.addView(kArt[i],new LinearLayout.LayoutParams(dp(62),dp(62))); } w.addView(kapsel); }
 
-        if(flach()) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);      // hochkant ist das Handy zu schmal
+        if(fl) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);      // hochkant ist das Handy zu schmal
         minikarte = new Minikarte(this); minikarte.setVisibility(View.GONE); w.addView(minikarte);
         planer = new Planer(this); w.addView(planer.sicht);
         notReihe = new LinearLayout(this);
         LinearLayout.LayoutParams n1=new LinearLayout.LayoutParams(dp(150),dp(50)), n2=new LinearLayout.LayoutParams(dp(190),dp(50)); n2.leftMargin=dp(12);
-        Button b1=knopf("STOPP",ROT,v -> stopp()), b2=knopf("SOFORT LANDEN",0xcc5c1218,v -> sofortLanden()); farbe(b1,ROT,25); farbe(b2,0xcc5c1218,25); Sprache.groesse(b1,16);
-        notReihe.addView(b1,n1); notReihe.addView(b2,n2); w.addView(notReihe);
+        Button b1=knopf("STOPP",ROT,v -> stopp()), b2=knopf("SOFORT LANDEN",0,v -> sofortLanden()); b1.setBackground(new Tastenbild(D,Tastenbild.STOPP)); b2.setBackground(new Tastenbild(D,Tastenbild.SOFORT));       // beide ohne Uebergang: Sie reagieren sofort
+        b1.setTypeface(Schrift.STARK); b2.setTypeface(Schrift.STARK); b1.setLetterSpacing(.05f); b2.setLetterSpacing(.02f); Sprache.groesse(b1,fl?16:17);
+        notReihe.addView(b1,n1); notReihe.addView(b2,n2);
 
-        meldung = text(14,0xffffffff); meldung.setPadding(dp(18),dp(9),dp(18),dp(9)); meldung.setBackground(flaeche(0xd914181d,20)); meldung.setAlpha(0); meldung.setGravity(Gravity.CENTER);
-        w.addView(meldung); folgen=new Folgen(this); w.addView(folgen.leiste);
+        meldung = text(14,0xffffffff); meldung.setTypeface(Schrift.FETT); meldung.setPadding(dp(18),dp(9),dp(18),dp(9)); meldung.setBackground(Stil.glas(D,22).farben(Stil.MELDUNG,Stil.MELDUNG).kante(0x4dffffff,0x4dffffff,0x4dffffff,1)); meldung.setAlpha(0); meldung.setGravity(Gravity.CENTER);
+        folgen=new Folgen(this); w.addView(folgen.leiste);
 
-        blatt = new LinearLayout(this); blatt.setOrientation(LinearLayout.VERTICAL); blatt.setBackgroundColor(KARTE); blatt.setVisibility(View.GONE); blatt.setClickable(true);
-        blattReiter = new LinearLayout(this); blattReiter.setPadding(dp(8),dp(6),dp(8),0); blatt.addView(blattReiter, new LinearLayout.LayoutParams(VOLL,dp(50)));
-        ScrollView bs=new ScrollView(this); blattInhalt=new LinearLayout(this); blattInhalt.setOrientation(LinearLayout.VERTICAL); blattInhalt.setPadding(dp(20),dp(8),dp(20),dp(20)); bs.addView(blattInhalt); blatt.addView(bs, new LinearLayout.LayoutParams(VOLL,0,1));
+        Blatt bl=new Blatt(this,true); bl.wechsel=this::zeige; blatt=bl; blatt.setOrientation(LinearLayout.VERTICAL); blatt.setBackground(fl?Stil.blatt(D,22).links():Stil.blatt(D,24)); blatt.setClipToOutline(true); blatt.setVisibility(View.GONE); blatt.setClickable(true);
+        blattReiter = new Reiterleiste(this); blattReiter.setPadding(dp(10),dp(8),dp(6),0); blatt.addView(blattReiter, new LinearLayout.LayoutParams(VOLL,dp(52)));
+        ScrollView bs=new ScrollView(this); blattInhalt=new Kartenstapel(this); blattInhalt.setPadding(dp(12),dp(8),dp(12),dp(14)); bs.addView(blattInhalt); blatt.addView(bs, new LinearLayout.LayoutParams(VOLL,0,1));
         w.addView(blatt);
 
-        log = text(10,0xff9fe0b4); log.setTypeface(android.graphics.Typeface.MONOSPACE); log.setPadding(dp(10),dp(8),dp(10),dp(8));
-        logScroll = new ScrollView(this); logScroll.setBackground(flaeche(0xe6080b0f,12)); logScroll.addView(log); logScroll.setVisibility(View.GONE); w.addView(logScroll);
-        karte = new LinearLayout(this); karte.setOrientation(LinearLayout.VERTICAL); karte.setBackground(flaeche(KARTE,20)); karte.setPadding(dp(24),dp(20),dp(24),dp(20)); karte.setVisibility(View.GONE); karte.setClickable(true); w.addView(karte);
+        log = text(10,Stil.HELL); log.setTypeface(android.graphics.Typeface.MONOSPACE); log.setPadding(dp(12),dp(10),dp(12),dp(10));
+        logScroll = new ScrollView(this); logScroll.setBackground(Stil.blatt(D,16)); logScroll.setClipToOutline(true); logScroll.addView(log); logScroll.setVisibility(View.GONE); w.addView(logScroll);
+        karte = new Blatt(this,false); karte.setOrientation(LinearLayout.VERTICAL); karte.setBackground(Stil.blatt(D,24)); karte.setPadding(dp(24),dp(20),dp(24),dp(20)); karte.setVisibility(View.GONE); karte.setClickable(true); w.addView(karte);
+        w.addView(meldung); w.addView(notReihe);       // Meldungen liegen ueber allem ausser STOPP und SOFORT LANDEN
         if(flach()&&android.os.Build.VERSION.SDK_INT>=28) w.setOnApplyWindowInsetsListener((v,in)->{ android.view.DisplayCutout dc=in.getDisplayCutout(); int l=dc==null?0:dc.getSafeInsetLeft(), r=dc==null?0:dc.getSafeInsetRight(); if(l!=lochL||r!=lochR){ lochL=l; lochR=r; lage(); } return in; });
         lage();
         return w;
@@ -755,28 +771,42 @@ public class MainActivity extends Activity {
     static final int[] KSYM={Symbol.FOTO,Symbol.VIDEO,Symbol.REIHE}; static final String[] KNAME={"Foto","Video","Reihe"}; static final byte[] KCODE={0x05,0x01,0x04};
     RundKnopf rund(LinearLayout in,int sym,String t,View.OnClickListener l){ RundKnopf b=new RundKnopf(this,sym,t,l); in.addView(b,new LinearLayout.LayoutParams(dp(78),dp(78))); return b; }
 
-    /** Anordnung fuer Hoch-/Querformat und mit/ohne Bildschirmknueppel. STOPP und SOFORT LANDEN bleiben immer frei. */
+    /** Anordnung fuer Hoch-/Querformat und mit/ohne Bildschirmknueppel. STOPP und SOFORT LANDEN bleiben immer frei. Masse wie im Zielbild der Oberflaeche 6.0 (dp). */
     void lage() {
         boolean hoch = getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT, st=stickSicht;
         android.util.DisplayMetrics m = new android.util.DisplayMetrics(); getWindowManager().getDefaultDisplay().getRealMetrics(m);
-        int vb=Math.min(m.widthPixels,m.heightPixels*16/9); bildFlaeche.setLayoutParams(platz(vb,vb*9/16,Gravity.CENTER,0,0,0,0)); rahmen.setLayoutParams(platz(vb,vb*9/16,Gravity.CENTER,0,0,0,0)); if(waage!=null) waage.setLayoutParams(platz(vb,vb*9/16,Gravity.CENTER,0,0,0,0));
-        int not=hoch&&st?328:18, MU=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;
+        int vb=Math.min(m.widthPixels,m.heightPixels*16/9); bildFlaeche.setLayoutParams(platz(vb,vb*9/16,Gravity.CENTER,0,0,0,0)); rahmen.setLayoutParams(platz(vb,vb*9/16,Gravity.CENTER,0,0,0,0)); if(waage!=null) waage.setLayoutParams(platz(VOLL,VOLL,Gravity.CENTER,0,0,0,0));
+        final int B=(int)(m.widthPixels/m.density), H=(int)(m.heightPixels/m.density), MU=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL, BL=Gravity.BOTTOM|Gravity.LEFT, TR=Gravity.TOP|Gravity.RIGHT;       // B, H = Schirm in dp
+        int not=hoch&&st?345:35, ueber=not+50+Sockel.OBEN+12;       // not = Unterkante von STOPP, ueber = erste freie Hoehe ueber dem Sockel
         notReihe.setLayoutParams(platz(KNAPP,KNAPP,MU,0,0,0,dp(not)));
-        daten.setLayoutParams(st||hoch?platz(dp(350),dp(112),MU,0,0,0,dp(not+64)):platz(dp(350),dp(112),Gravity.BOTTOM|Gravity.LEFT,dp(18),0,0,dp(18)));
-        links.setLayoutParams(platz(KNAPP,KNAPP,(hoch?Gravity.CENTER_VERTICAL:Gravity.TOP)|Gravity.LEFT,dp(10),hoch?0:dp(100),0,0));
-        rechts.setLayoutParams(platz(dp(104),KNAPP,(hoch?Gravity.CENTER_VERTICAL:Gravity.TOP)|Gravity.RIGHT,0,hoch?0:dp(st?120:230),dp(10),0));
-        kameraWahl.setLayoutParams(platz(KNAPP,KNAPP,(hoch?Gravity.CENTER_VERTICAL:Gravity.TOP)|Gravity.RIGHT,0,hoch?0:dp(st?112:222),dp(120),hoch?dp(80):0));
-        meldung.setLayoutParams(platz(KNAPP,KNAPP,Gravity.TOP|Gravity.CENTER_HORIZONTAL,dp(20),dp(62),dp(20),0));
-        blatt.setLayoutParams(platz(dp(420),VOLL,Gravity.RIGHT,0,dp(48),0,hoch?dp(not+296):0));
-        logScroll.setLayoutParams(platz(VOLL,dp(280),Gravity.TOP,dp(hoch?100:110),dp(110),dp(hoch?20:440),0));
-        if(!hoch&&flach()) masse(); planer.lage(hoch); folgen.leiste.setLayoutParams(platz(dp(360),KNAPP,MU,0,0,0,dp(hoch?not+64+122:not+62)));
-        for(int i=0;i<links.getChildCount();i++){ LinearLayout.LayoutParams q=(LinearLayout.LayoutParams)links.getChildAt(i).getLayoutParams(); q.height=dp(78); links.getChildAt(i).setLayoutParams(q); }
-        karte.setLayoutParams(platz(dp(440),KNAPP,Gravity.CENTER,0,0,0,dp(30)));
+        if(sockel!=null) sockel.setLayoutParams(platz(dp(150+12+190+2*Sockel.SEITE),dp(50+Sockel.OBEN+Sockel.UNTEN+Sockel.LICHT),MU,0,0,0,dp(not-Sockel.UNTEN-Sockel.LICHT)));
+        final int platzL=B/2-228; final boolean eng=!hoch&&platzL-12<370;       // platzL = freie Breite links neben dem Sockel. Schmales Tablet (unter 1220 dp): Dort passen die Flugdaten nicht hin, sie stehen dann rechts neben der Knopfspalte ueber dem Sockel
+        final int dl=platzL>=434?20:12, dw=Math.min(414,platzL-dl), mw=Math.min(414,st&&!hoch?B-2*(12+300+8)-8:B-24);
+        daten.setLayoutParams(st||hoch?platz(dp(mw),dp(140),MU,0,0,0,dp(ueber)):eng?platz(dp(Math.min(414,B-100-12)),dp(140),BL,dp(100),0,0,dp(ueber)):platz(dp(dw),dp(140),BL,dp(dl),0,0,dp(28)));
+        int zelle=Math.max(56,Math.min(74,st&&!hoch?(H-92-18-12-300-8)/5:eng?(H-92-18-16)/5:(H-92-18-28-140-12)/5)), kb=Sprache.nr==0?68:76; sprachNr=Sprache.nr; links.setPadding(0,dp(9),0,dp(9)); links.setLayoutParams(platz(dp(kb),KNAPP,(hoch?Gravity.CENTER_VERTICAL:Gravity.TOP)|Gravity.LEFT,dp(16),hoch?0:dp(92),0,0));
+        for(int i=0;i<links.getChildCount();i++){ LinearLayout.LayoutParams q=(LinearLayout.LayoutParams)links.getChildAt(i).getLayoutParams(); q.width=dp(kb); q.height=dp(hoch?74:zelle); links.getChildAt(i).setLayoutParams(q); }
+        int mitte=hoch||!st?H/2:Math.max(KOPF_T+12+99,H-12-300-8-150);       // Hoehe des Ausloesers: Schirmmitte; mit Bildschirmknueppeln rueckt die Kameragruppe nach oben
+        rechts.setLayoutParams(platz(dp(104),KNAPP,TR,0,dp(mitte-42),dp(6),0)); if(kapsel!=null) kapsel.setLayoutParams(platz(dp(62),KNAPP,TR,0,dp(mitte-99),dp(117),0));
+        kameraWahl.setLayoutParams(platz(KNAPP,KNAPP,TR,0,dp(mitte-45),dp(120),0));
+        final boolean rueck=karte.getVisibility()==View.VISIBLE; final int mR=hoch?20:reiter>=0?416+12+20:planer.offen()?370+20:190, mL=hoch?20:mR>190?100:190;       // frei bleibt links die Knopfspalte, rechts die Kameragruppe, ein offenes Blatt oder der Planer
+        meldung.setLayoutParams(platz(KNAPP,KNAPP,Gravity.TOP|Gravity.CENTER_HORIZONTAL,dp((3*mL+mR)/4),dp(hoch?KOPF_T+12:eng&&rueck?KOPF_T+8:152),dp((mL+3*mR)/4),0));       // mittig im freien Teil: FrameLayout verschiebt um linken minus rechten Rand, darum die Viertel. Am schmalen Tablet ueber einer Rueckfrage
+        blatt.setLayoutParams(platz(dp(416),VOLL,Gravity.RIGHT,0,dp(KOPF_T+12),dp(12),hoch?dp(not+296):dp(eng?ueber:12)));       // am schmalen Tablet endet es ueber dem Sockel
+        logScroll.setLayoutParams(platz(VOLL,dp(280),Gravity.TOP,dp(100),dp(KOPF_T+80),dp(hoch?20:444),0));
+        schirmB=B; if(!hoch&&flach()) masse(); planer.lage(hoch); folgen.leiste.setLayoutParams(eng&&reiter>=0?platz(dp(360),KNAPP,Gravity.BOTTOM|Gravity.RIGHT,0,0,dp(416+12+8),dp(ueber+140+10)):platz(dp(360),KNAPP,MU,0,0,0,dp(hoch||eng?ueber+140+10:ueber-2)));       // am schmalen Tablet links neben einem offenen Blatt
+        final int kT=KOPF_T+8+44+8, kB=ueber+140+10;       // schmales Tablet: Rueckfrage mittig zwischen Kopfleiste und Flugdaten (die Raender so, dass FrameLayout genau dort mittelt und die Hoehe begrenzt)
+        karte.setLayoutParams(eng?platz(dp(440),KNAPP,Gravity.CENTER,0,dp((3*kT+kB)/4),0,dp((kT+3*kB)/4)):platz(dp(440),KNAPP,Gravity.CENTER,0,0,0,dp(30)));
+        final boolean kOben=B-16-46-8-340<B/2+228;       // neben dem Sockel kein Platz fuer die Kamerazeile (unter 1276 dp): Sie steht dann ueber dem Anzeige-Knopf
+        kInfo.setLayoutParams(hoch?platz(dp(340),dp(44),TR,0,dp((H+B*9/16)/2+12),dp(12),0):platz(dp(340),dp(44),Gravity.BOTTOM|Gravity.RIGHT,0,0,dp(kOben?16:16+46+8),dp(kOben?Math.min(ueber-4,H/2-202):28)));       // kOben: ueber dem Sockel und unter der Kameragruppe       // hochkant unter dem Livebild: unten laege sie unter SOFORT LANDEN
         if(!hoch&&flach()){ lageHandy(st); return; }
-        if(minikarte!=null){ if(minikarte.gross){ int bw=Math.min(m.widthPixels-dp(32),dp(560)), bh=Math.min(m.heightPixels-dp(120),dp(400)); minikarte.setLayoutParams(platz(bw,bh,Gravity.BOTTOM|Gravity.LEFT,dp(16),0,0,dp(16))); }
-            else { int side=dp(118); android.widget.FrameLayout.LayoutParams dp0=(android.widget.FrameLayout.LayoutParams)daten.getLayoutParams(); int g=dp0.gravity;
+        if(st&&!hoch&&B-12-300-8-46<B/2+176+8) kAnsicht.setLayoutParams(platz(dp(46),dp(46),TR,0,dp(KOPF_T+12),dp(16),0));       // schmales Tablet mit Bildschirmknueppeln: unten ist kein Platz, dann oben rechts unter der Kopfleiste
+        else kAnsicht.setLayoutParams(platz(dp(46),dp(46),Gravity.BOTTOM|Gravity.RIGHT,0,0,dp(st&&!hoch?12+300+8:16),dp(st&&hoch?12+300+8:27)));       // mit Bildschirmknueppeln links neben oder ueber dem rechten Knueppel
+        waage.form(false); if(hoch) waage.ort(162,H/2f-150,true); else waage.ort(162,Math.max(KOPF_T+14,H/2f-(st?228:188)),st?H-12-300-10:H-(eng?ueber+140:168)-10,true);       // die Skala endet ueber den Flugdaten oder dem Knueppel; auf niedrigen Tablets wird sie dafuer gestaucht hilfe.ort(104,KOPF_T+8);
+        if(minikarte!=null){ if(minikarte.gross){ if(hoch){ int frei=(H-B*9/16)/2-KOPF_T-20; minikarte.setLayoutParams(platz(dp(Math.min(B-32,560)),dp(Math.max(200,Math.min(400,frei))),Gravity.TOP|Gravity.LEFT,dp(16),dp(KOPF_T+12),0,0)); }       // hochkant ueber dem Livebild, quer links zwischen Knopfspalte und Bildmitte: Die Flugdaten bleiben sichtbar
+                else { int kw=Math.max(240,Math.min(560,B/2-100-40)), kh=Math.max(180,H-152-(eng?ueber:28)-140-12); if(folgen.leiste.getVisibility()==View.VISIBLE&&reiter<0) kw=Math.max(200,Math.min(kw,B/2-180-8-100));       // die Folgen-Leiste bleibt frei: Die Karte wird dafuer schmaler
+                    minikarte.setLayoutParams(platz(dp(kw),dp(kh),Gravity.TOP|Gravity.LEFT,dp(100),dp(152),0,0)); } }
+            else { int side=dp(140); android.widget.FrameLayout.LayoutParams dp0=(android.widget.FrameLayout.LayoutParams)daten.getLayoutParams(); int g=dp0.gravity;
                 if((g&Gravity.LEFT)==Gravity.LEFT) minikarte.setLayoutParams(platz(side,side,g,dp0.leftMargin,dp0.topMargin,dp0.rightMargin,dp0.bottomMargin));
-                else { boolean top=(g&Gravity.TOP)==Gravity.TOP; int left=Math.max(dp(10),(m.widthPixels-dp(350))/2); minikarte.setLayoutParams(platz(side,side,(top?Gravity.TOP:Gravity.BOTTOM)|Gravity.LEFT,left,top?dp0.topMargin:0,0,top?0:dp0.bottomMargin)); } } }
+                else minikarte.setLayoutParams(platz(side,side,BL,Math.max(dp(10),(m.widthPixels-dp0.width)/2),0,0,dp0.bottomMargin)); } }
     }
     /** Handy quer (unter 560 dp hoch). */
     boolean flach(){ android.util.DisplayMetrics m=new android.util.DisplayMetrics(); getWindowManager().getDefaultDisplay().getRealMetrics(m); return Math.min(m.widthPixels,m.heightPixels)<dp(560); }
@@ -793,16 +823,19 @@ public class MainActivity extends Activity {
     private void lageHandy(boolean st){
         final int BL=Gravity.BOTTOM|Gravity.LEFT, BR=Gravity.BOTTOM|Gravity.RIGHT, TL=Gravity.TOP|Gravity.LEFT, TR=Gravity.TOP|Gravity.RIGHT; int l=hLinks, r=hRechts, k=Math.min(200,(hB-l-r-NOT_B-24)/2), z=Math.min(64,(hH-KOPF_H-10)/5), neben=hNot+NOT_B+8, ueber=10+NOT_H+8, tief=hEng&&!st?ueber:10;
         boolean zu=reiter>=0||planer.offen()||karte.getVisibility()==View.VISIBLE; int bis=zu?hB-hSeite-8:hB-r;       // so weit reicht das freie Bild nach rechts
-        kopf.setLayoutParams(platz(VOLL,dp(KOPF_H),Gravity.TOP,0,0,0,0)); if(planer.offen()) kopf.setBackgroundColor(0xff14181d); else kopf.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xb3000000,0x59000000,0})); rechts.setVisibility(zu?View.INVISIBLE:View.VISIBLE); padL.setLayoutParams(platz(dp(k),dp(k),BL,dp(l),0,0,dp(10))); padR.setLayoutParams(platz(dp(k),dp(k),BR,0,0,dp(r),dp(10)));
-        notReihe.setOrientation(LinearLayout.VERTICAL); Button n1=(Button)notReihe.getChildAt(0), n2=(Button)notReihe.getChildAt(1); zelle(n1,NOT_B,46,0); zelle(n2,NOT_B,40,10); Sprache.groesse(n2,12.5f); n2.setPadding(0,0,0,0); notReihe.setLayoutParams(platz(KNAPP,KNAPP,BL,dp(st&&hEng?l+k+12:hNot),0,0,dp(10)));
+        kopf.setLayoutParams(platz(VOLL,dp(KOPF_H),Gravity.TOP,0,0,0,0)); rechts.setVisibility(zu?View.INVISIBLE:View.VISIBLE); padL.setLayoutParams(platz(dp(k),dp(k),BL,dp(l),0,0,dp(10))); padR.setLayoutParams(platz(dp(k),dp(k),BR,0,0,dp(r),dp(10)));
+        notReihe.setOrientation(LinearLayout.VERTICAL); Button n1=(Button)notReihe.getChildAt(0), n2=(Button)notReihe.getChildAt(1); zelle(n1,NOT_B,46,0); zelle(n2,NOT_B,40,10); Sprache.groesse(n2,12); n2.setPadding(0,0,0,0); notReihe.setLayoutParams(platz(KNAPP,KNAPP,BL,dp(st&&hEng?l+k+12:hNot),0,0,dp(10)));
         daten.setLayoutParams(st?platz(dp(254),dp(72),TL,dp(l),dp(KOPF_H+8),0,0):platz(dp(254),dp(72),BL,dp(l),0,0,dp(tief))); kInfo.setLayoutParams(platz(dp(hB-r-neben),dp(44),BR,0,0,dp(r),dp(10)));
         if(minikarte.gross) minikarte.setLayoutParams(platz(dp(Math.min(480,hB-l-r-214)),dp(hH-KOPF_H-6-ueber-(hEng?80:0)),TL,dp(l),dp(KOPF_H+6),0,0)); else minikarte.setLayoutParams(platz(dp(72),dp(72),BL,dp(l),0,0,dp(tief)));
-        links.setLayoutParams(platz(KNAPP,KNAPP,TL,dp(hSpalte-37),dp(KOPF_H+(hH-KOPF_H-5*z)/2),0,0)); for(int i=0;i<links.getChildCount();i++) zelle(links.getChildAt(i),74,z,0);
-        rechts.setLayoutParams(platz(dp(84),KNAPP,TR,0,dp(hH/2-96),dp(hSpalte-42),0)); zelle(kKamera,62,62,0); zelle(ausloeser,62,62,3); zelle(kameraText,84,18,2); kameraText.setSingleLine(true); zelle(kMess,62,62,3);
-        kameraWahl.setLayoutParams(platz(KNAPP,KNAPP,TR,0,dp(Math.max(hH/2-106,KOPF_H+46)),dp(r+4),0)); for(int i=0;i<kameraWahl.getChildCount();i++) zelle(kameraWahl.getChildAt(i),62,62,0);
-        int ab=st?hEng?l:l+258:l; meldung.setTextSize(13); meldung.setPadding(dp(14),dp(7),dp(14),dp(7)); meldung.setMaxWidth(dp(bis-ab)); meldung.setLayoutParams(st?platz(KNAPP,KNAPP,TL,dp(ab),dp(KOPF_H+8+(hEng?80:0)),0,0):platz(KNAPP,KNAPP,Gravity.TOP|Gravity.CENTER_HORIZONTAL,0,dp(KOPF_H+8),dp((hB-bis-ab)/2),0));
+        int kp=Math.max(0,Math.min(6,(hH-KOPF_H-5*z)/2-2)); links.setPadding(0,dp(kp),0,dp(kp)); links.setLayoutParams(platz(KNAPP,KNAPP,TL,dp(hSpalte-37),dp(KOPF_H+(hH-KOPF_H-5*z)/2-kp),0,0)); for(int i=0;i<links.getChildCount();i++) zelle(links.getChildAt(i),74,z,0);       // kp = so weit ragt die Kapsel ueber die Knoepfe hinaus
+        int ro=Math.max(KOPF_H+4,hH/2-134); rechts.setLayoutParams(platz(dp(84),KNAPP,TR,0,dp(ro),dp(hSpalte-42),0)); zelle(kKamera,62,62,0); zelle(ausloeser,62,62,14); zelle(kameraText,84,18,7); kameraText.setSingleLine(true); zelle(kMess,62,62,14); zelle(kAnsicht,44,44,Math.max(4,hH-10-44-(ro+239)));
+        kameraWahl.setLayoutParams(platz(KNAPP,KNAPP,TR,0,dp(Math.max(KOPF_H+2,ro-7)),dp(r+4),0)); for(int i=0;i<kameraWahl.getChildCount();i++) zelle(kameraWahl.getChildAt(i),62,62,0);
+        wahlOffen=kameraWahl.getVisibility()==View.VISIBLE; int frei=wahlOffen?Math.min(bis,hB-r-4-202-8):bis;       // die aufgeklappte Kamerawahl bleibt frei von Meldungen
+        int ab=st?hEng?l:l+258:l; meldung.setTextSize(13); meldung.setPadding(dp(14),dp(7),dp(14),dp(7)); meldung.setMaxWidth(dp(frei-ab));       // unter dem Rollbogen; wo dort die Folgen-Leiste steht, wie bisher unter der Kopfleiste
+        meldung.setLayoutParams(st?platz(KNAPP,KNAPP,TL,dp(ab),dp(hEng?KOPF_H+88:100),0,0):platz(KNAPP,KNAPP,Gravity.TOP|Gravity.CENTER_HORIZONTAL,0,dp(hEng&&reiter>=0?KOPF_H+8:100),dp((hB-frei-ab)/2),0));
         blatt.setPadding(0,0,lochR,0); blatt.setLayoutParams(platz(dp(hSeite),VOLL,Gravity.RIGHT,0,dp(KOPF_H),0,0)); karte.setPadding(dp(18),dp(14),dp(18),dp(14)); karte.setLayoutParams(platz(dp(hSeite-12)-lochR,KNAPP,Gravity.RIGHT|Gravity.CENTER_VERTICAL,0,dp(KOPF_H/2+16),dp(6)+lochR,dp(16)));       // mittig zwischen Kopfleiste und Rand, 6 dp Luft
-        logScroll.setLayoutParams(platz(VOLL,dp(200),Gravity.TOP,dp(l),dp(KOPF_H+8),dp(r),0)); hilfe.ort(st?l+258:l,KOPF_H+(st?56:8)); waage.skala=st?0.17f:0.28f;
+        logScroll.setLayoutParams(platz(VOLL,dp(200),Gravity.TOP,dp(l),dp(KOPF_H+8),dp(r),0)); hilfe.ort(st?l+258:Math.max(l,bis-168),st?100:KOPF_H+8);
+        waage.form(true); if(st) waage.ort(l+k+62,hEng?KOPF_H+92:100,hH-NOT_H-18,!hEng); else waage.ort(l+106,78,true);       // mit Bildschirmknueppeln steht die Skala zwischen den Knueppeln
         folgen.leiste.setLayoutParams(reiter>=0?platz(dp(Math.min(340,bis-l)),KNAPP,BL,dp(l),0,0,dp(ueber+(hEng?80:0))):platz(dp(Math.min(360,hB-r-neben)),KNAPP,BL,dp(neben),0,0,dp(10)));
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); padL.los(); padR.los(); lage(); int vor=Sprache.nr; Sprache.lade(this); if(vor!=Sprache.nr) neuBeschriften(); }
@@ -812,10 +845,10 @@ public class MainActivity extends Activity {
 
     // ---- Rueckfrage mit Halte-Knopf ----
     void frage(String titel,String inhalt,String halten,Runnable tat){
-        karte.removeAllViews(); TextView a=text(20,0xffffffff); a.setTypeface(Schrift.FETT); Sprache.setze(a,titel); karte.addView(a);
-        TextView b=text(flach()?13:15,0xffc8d0d8); Sprache.setze(b,inhalt); b.setLineSpacing(dp(3),1); b.setPadding(0,dp(flach()?6:10),0,dp(flach()?12:18));
+        karte.removeAllViews(); TextView a=text(20,0xffffffff); a.setTypeface(Schrift.STARK); Sprache.setze(a,titel); karte.addView(a);
+        TextView b=text(flach()?13:15,Stil.HELL); Sprache.setze(b,inhalt); b.setLineSpacing(dp(3),1); b.setPadding(0,dp(flach()?6:10),0,dp(flach()?12:18));
         ScrollView s=new ScrollView(this); s.setScrollbarFadingEnabled(false); s.setVerticalFadingEdgeEnabled(true); s.addView(b); karte.addView(s,new LinearLayout.LayoutParams(VOLL,KNAPP,1));        // was nicht auf den Schirm passt, laesst sich schieben; die Knoepfe bleiben sichtbar
-        LinearLayout z=new LinearLayout(this); Button ab=knopf("Abbrechen",FELD,v -> karteZu()); farbe(ab,FELD,24); z.addView(ab,new LinearLayout.LayoutParams(dp(flach()?104:130),dp(48)));
+        LinearLayout z=new LinearLayout(this); Button ab=knopf("Abbrechen",FELD,v -> karteZu()); z.addView(ab,new LinearLayout.LayoutParams(dp(flach()?104:130),dp(48)));
         LinearLayout.LayoutParams hl=new LinearLayout.LayoutParams(0,dp(48),1); hl.leftMargin=dp(12); z.addView(new HaltKnopf(this,halten,BLAU,()->{ if(karte.getVisibility()==View.VISIBLE){ karteZu(); tat.run(); } }),hl); karte.addView(z); karte.setVisibility(View.VISIBLE); if(flach()){ minikarte.setzeGross(false); lage(); } }
     void karteZu(){ boolean war=karte.getVisibility()==View.VISIBLE; karte.setVisibility(View.GONE); karte.removeAllViews(); if(war&&flach()) lage(); }
     /** Bergmodus: einschalten nur ueber die Rueckfrage, ausschalten sofort. */
@@ -827,8 +860,8 @@ public class MainActivity extends Activity {
         frage("Bergmodus wirklich anmachen?","Die Drohne kann damit über 120 m über Grund steigen. Gewissenhaft verwenden: Erlaubt sind 120 m über dem Boden unter der Drohne. Die App kennt nur die Höhe ab Startpunkt.\n\n"
             +(g>0&&g<Flieger.BERG_MAX?"In der Drohne sind "+g+" m ab Startpunkt eingestellt. Höher steigt sie nicht, bis du das in DJI Fly änderst.\n\n":"")+"Automatisch geht im Bergmodus nur der Rückweg.","Ich übernehme die Verantwortung",()->{ if(flieger.fliegt){ sys("Erst den automatischen Flug anhalten"); return; }
             berg=true; hochGewarnt=false; Flieger.deckel=Flieger.BERG_MAX; Protokoll.i(TAG,"BERGMODUS an, Verantwortung vom Piloten bestaetigt, Grenze der Drohne "+drohneMax); sys("Bergmodus an: Höhe über Grund selbst im Blick behalten"); zeige(); if(reiter==0) blattAuf(0); }); }
-    void schalter(String n,boolean an,java.util.function.Consumer<Boolean> los){ LinearLayout z=new LinearLayout(this); z.setGravity(Gravity.CENTER_VERTICAL); TextView a=text(15,0xffffffff); Sprache.setze(a,n); android.widget.Switch s=new android.widget.Switch(this); Sprache.sag(s,n); s.setChecked(an); s.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff)); s.setTrackTintList(android.content.res.ColorStateList.valueOf(an?BLAU:0x80ffffff)); s.setOnCheckedChangeListener((v,x)->los.accept(x));
-        z.addView(a,new LinearLayout.LayoutParams(0,KNAPP,1)); z.addView(s); blattInhalt.addView(z,new LinearLayout.LayoutParams(VOLL,dp(48))); }
+    void schalter(String n,boolean an,java.util.function.Consumer<Boolean> los){ LinearLayout z=new LinearLayout(this); z.setGravity(Gravity.CENTER_VERTICAL); z.setTag(Kartenstapel.ART,Kartenstapel.ZEILE); TextView a=text(15,0xffffffff); Sprache.setze(a,n); Schalter s=new Schalter(this); Sprache.sag(s,n); s.setChecked(an); s.setOnCheckedChangeListener((v,x)->los.accept(x));
+        z.addView(a,new LinearLayout.LayoutParams(0,KNAPP,1)); z.addView(s); blattInhalt.addView(z,new LinearLayout.LayoutParams(VOLL,dp(44))); }
     void startFrage(){
         if(!linkAuf){ sys("Kein Controller verbunden"); return; }
         if(!scharf){ sys("Erst entsichern: Schloss antippen"); return; } if(motoren){ sys("Motoren laufen schon"); return; } if(!erprobt()){ sys("Bis zur bestandenen Knüppelprobe bitte am Controller starten"); return; }
@@ -845,8 +878,8 @@ public class MainActivity extends Activity {
     void kam(String was,java.util.function.Supplier<String> tat){ if(!linkAuf||!kamera.da()){ sys("Keine Kamera verbunden"); blattNeu(); return; } if(!kameraFrei()){ blattNeu(); return; }
         kamThread.execute(()->{ String f=tat.get(); Protokoll.i(TAG,"KAMERA "+was+": "+(f==null?"ok":f)); if(f!=null) sys(was+": "+f); ui.post(this::blattNeu); }); }
     void blattNeu(){ if(reiter!=1||zieht) return; ScrollView s=(ScrollView)blattInhalt.getParent(); int y=s.getScrollY(); blattAuf(1); s.post(()->s.scrollTo(0,y)); }
-    void regler(String n,String[] w,int an,java.util.function.IntConsumer los){ LinearLayout z=new LinearLayout(this); z.setPadding(0,dp(10),0,0); TextView a=text(14,0xffffffff), b=text(14,0xffffffff); Sprache.setze(a,n); b.setGravity(Gravity.RIGHT); Sprache.setze(b,w[an]); z.addView(a); z.addView(b,new LinearLayout.LayoutParams(0,KNAPP,1)); blattInhalt.addView(z);
-        android.widget.SeekBar s=new android.widget.SeekBar(this); s.setMax(w.length-1); s.setProgress(an); Sprache.sag(s,n); s.setProgressTintList(android.content.res.ColorStateList.valueOf(BLAU)); s.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff)); s.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x80ffffff));
+    void regler(String n,String[] w,int an,java.util.function.IntConsumer los){ LinearLayout z=new LinearLayout(this); z.setPadding(0,dp(10),0,0); TextView a=text(14,0xffffffff), b=text(14,0xffffffff); b.setTypeface(Schrift.FETT); Sprache.setze(a,n); b.setGravity(Gravity.RIGHT); Sprache.setze(b,w[an]); z.addView(a); z.addView(b,new LinearLayout.LayoutParams(0,KNAPP,1)); blattInhalt.addView(z);
+        android.widget.SeekBar s=new android.widget.SeekBar(this); s.setMax(w.length-1); s.setProgress(an); Sprache.sag(s,n); s.setProgressTintList(android.content.res.ColorStateList.valueOf(BLAU)); s.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff)); s.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x66ffffff));
         s.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){ public void onProgressChanged(android.widget.SeekBar q,int i,boolean u){ Sprache.setze(b,w[i]); } public void onStartTrackingTouch(android.widget.SeekBar q){ zieht=true; } public void onStopTrackingTouch(android.widget.SeekBar q){ zieht=false; los.accept(q.getProgress()); } });
         blattInhalt.addView(s,new LinearLayout.LayoutParams(VOLL,dp(36))); }
     static final int[] TAKTE={0,3,5,10,30};
@@ -899,7 +932,9 @@ public class MainActivity extends Activity {
             titel("Anzeige"); schalter("Positionskarte",zeigeKarte,an2 -> { zeigeKarte=an2; getSharedPreferences("app",0).edit().putBoolean("karte",an2).apply(); zeige(); });
             schalter("Solllinie im Missionsflug",zeigeSoll,an2 -> { zeigeSoll=an2; getSharedPreferences("app",0).edit().putBoolean("soll",an2).apply(); zeige(); });
             schalter("Neigungsanzeige im Bild",zeigeWaage,an2 -> { zeigeWaage=an2; getSharedPreferences("app",0).edit().putBoolean("waage",an2).apply(); zeige(); });
-            hinweis("Karte unten links – antippen vergrößert sie. Neigungsanzeige: senkrechte Skala = Kameraneigung, Querlinie = Schräglage der Drohne."); }
+            if(Milchglas.da()) schalter("Milchglas",milchglas,an2 -> { milchglas=an2; getSharedPreferences("app",0).edit().putBoolean("milchglas",an2).apply(); zeige(); });
+            hinweis("Karte unten links – antippen vergrößert sie. Neigungsanzeige: senkrechte Skala = Kameraneigung, Querlinie = Schräglage der Drohne.");
+            if(Milchglas.da()) hinweis("Milchglas: Das System zeichnet das Livebild hinter den Glasflächen weich. Noch an keinem Gerät gemessen. Wird das Bild träge, wieder ausschalten."); }
         if(n==1) kameraBlatt();
         if(n==2){ titel("Verbindung"); wert("Steuerung",()->frisch(funkAufMs)?funkAuf+" %":"–"); wert("Bild",()->frisch(funkAbMs)?funkAb+" %":"–"); wert("Bildrate§Funk",()->frisch(rateMs)?String.format(L,"%.1f Mbit/s",rate):"–"); wert("Kanal",()->frisch(kanalMs)?""+kanal:"–"); wert("Region",()->land==null?"–":land+norm(land));
             titel("Strom vom Controller"); schalter("Laden verweigern",nichtLaden,an -> { nichtLaden=an; getSharedPreferences("app",0).edit().putBoolean("nichtLaden",an).apply(); ladesperre.setze(an&&linkAuf); }); wert("Laden",()->!nichtLaden?"erlaubt":!linkAuf?"Controller nicht verbunden":ladesperre.stand); hinweis("Schont den Akku des Controllers. Braucht Root. Unter "+Ladesperre.AKKU_AUF+" % Akku lädt das Gerät trotzdem.");
@@ -924,45 +959,73 @@ public class MainActivity extends Activity {
         if(n>=Folgen.AB) folgen.blatt(n-Folgen.AB);
         for(Runnable x:blattWerte) x.run(); blatt.setVisibility(View.VISIBLE);
     }
-    void titel(String t){ TextView a=text(13,0xff8f9aa5); a.setTypeface(Schrift.FETT); Sprache.setze(a,t); a.setPadding(0,dp(16),0,dp(6)); blattInhalt.addView(a); }
-    TextView hinweis(String t){ TextView a=text(13,0xffa9b3bd); Sprache.setze(a,t); a.setLineSpacing(dp(2),1); a.setPadding(0,dp(6),0,dp(6)); blattInhalt.addView(a); return a; }
-    void wert(String n,java.util.function.Supplier<String> q){ LinearLayout z=new LinearLayout(this); z.setGravity(Gravity.CENTER_VERTICAL); TextView a=text(15,0xffffffff), b=text(15,0xffc8d0d8); Sprache.setze(a,n); a.setMaxWidth(dp(((flach()?hSeite:420)-40)*62/100)); b.setGravity(Gravity.RIGHT); z.setMinimumHeight(dp(38)); z.addView(a); z.addView(b,new LinearLayout.LayoutParams(0,KNAPP,1));
-        blattInhalt.addView(z); blattWerte.add(()->Sprache.setze(b,q.get())); }
+    /** Ueberschrift: Sie beginnt im Blatt eine neue Karte (siehe Kartenstapel). */
+    void titel(String t){ TextView a=text(13,Stil.LEISE); a.setTextSize(12.5f); a.setTypeface(Schrift.FETT); a.setTag(Kartenstapel.ART,Kartenstapel.TITEL); Sprache.setze(a,t); a.setPadding(dp(2),dp(10),0,dp(5)); blattInhalt.addView(a); }
+    TextView hinweis(String t){ TextView a=text(13,Stil.LEISE); a.setTextSize(12.5f); Sprache.setze(a,t); a.setLineSpacing(dp(2),1); a.setPadding(dp(2),dp(6),dp(2),dp(6)); blattInhalt.addView(a); return a; }
+    void wert(String n,java.util.function.Supplier<String> q){ LinearLayout z=new LinearLayout(this); z.setGravity(Gravity.CENTER_VERTICAL); z.setTag(Kartenstapel.ART,Kartenstapel.ZEILE); TextView a=text(15,0xffffffff), b=text(15,0xffffffff); b.setTypeface(Schrift.FETT); Sprache.setze(a,n); a.setMaxWidth(dp(((flach()?hSeite:416)-56)*62/100)); b.setGravity(Gravity.RIGHT); z.setMinimumHeight(dp(38)); z.addView(a); z.addView(b,new LinearLayout.LayoutParams(0,KNAPP,1));
+        blattInhalt.addView(z); blattWerte.add(()->{ String x=q.get(); Sprache.setze(b,x); int f=x==null?0xffffffff:x.startsWith("ok: ")||x.equals("gesetzt")?Stil.GUT:x.startsWith("offen: ")?Stil.WARN:0xffffffff; if(b.getCurrentTextColor()!=f) b.setTextColor(f); }); }       // gut und offen stehen auch als Wort da, die Farbe kommt nur dazu
     void wahl(String[] n,int an,java.util.function.IntConsumer t){ wahl(blattInhalt,n,an,t); }
-    void wahl(LinearLayout in,String[] n,int an,java.util.function.IntConsumer t){ LinearLayout z=new LinearLayout(this); z.setBackground(flaeche(FELD,12)); z.setPadding(dp(3),dp(3),dp(3),dp(3)); for(int i=0;i<n.length;i++){ final int k=i; Button b=knopf(n[i],0,v -> t.accept(k)); farbe(b,i==an?BLAU:0,10); z.addView(b,new LinearLayout.LayoutParams(0,VOLL,1)); } in.addView(z,new LinearLayout.LayoutParams(VOLL,dp(46))); }
-    void aktion(String t,int col,View.OnClickListener l){ Button b=knopf(t,col,l); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(VOLL,dp(48)); p.topMargin=dp(8); blattInhalt.addView(b,p); }
+    /** Auswahlreihe: dunkle Schiene, das Gewaehlte mit Mint-Rand und zarter Fuellung. an = -1: nichts gewaehlt, die Knoepfe loesen nur aus. */
+    void wahl(LinearLayout in,String[] n,int an,java.util.function.IntConsumer t){ float D=getResources().getDisplayMetrics().density; LinearLayout z=new LinearLayout(this); z.setBackground(new Tastenbild(D,Tastenbild.SCHIENE)); z.setPadding(dp(3),dp(3),dp(3),dp(3));
+        for(int i=0;i<n.length;i++){ final int k=i; Button b=knopf(n[i],0,v -> t.accept(k)); if(i==an) b.setBackground(new Tastenbild(D,Tastenbild.WAHL)); else b.setTextColor(an<0?0xffffffff:Stil.LEISE); z.addView(b,new LinearLayout.LayoutParams(0,VOLL,1)); } in.addView(z,new LinearLayout.LayoutParams(VOLL,dp(46))); }
+    void aktion(String t,int col,View.OnClickListener l){ Button b=knopf(t,col,l); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(VOLL,dp(46)); p.topMargin=dp(8); blattInhalt.addView(b,p); }
 
     android.widget.FrameLayout.LayoutParams platz(int b,int h,int g,int l,int o,int r,int u){ android.widget.FrameLayout.LayoutParams p=new android.widget.FrameLayout.LayoutParams(b,h,g); p.setMargins(l,o,r,u); return p; }
     android.graphics.drawable.GradientDrawable flaeche(int col,int ecke){ android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable(); g.setColor(col); g.setCornerRadius(dp(ecke)); return g; }
-    TextView text(int gr,int col){ TextView t=new TextView(this); t.setTextSize(gr); t.setTextColor(col); if(Schrift.NORMAL!=null) t.setTypeface(Schrift.NORMAL); return t; }
-    Button knopf(String t,int col,View.OnClickListener l){ Button b=new Button(this); b.setAllCaps(false); b.setTextColor(0xffffffff); Sprache.groesse(b,14); Sprache.setze(b,t); b.setTypeface(Schrift.FETT); b.setMinWidth(0); b.setMinimumWidth(0); b.setPadding(dp(4),0,dp(4),0);
+    /** Textansicht in der Schrift der App, mit gleich breiten Ziffern. */
+    TextView text(int gr,int col){ TextView t=new TextView(this); t.setTextSize(gr); t.setTextColor(col); if(Schrift.NORMAL!=null) t.setTypeface(Schrift.NORMAL); Schrift.ziffern(t); return t; }
+    Button knopf(String t,int col,View.OnClickListener l){ Button b=new Button(this); b.setAllCaps(false); b.setTextColor(0xffffffff); Sprache.groesse(b,14); Sprache.setze(b,t); b.setTypeface(Schrift.FETT); Schrift.ziffern(b); b.setMinWidth(0); b.setMinimumWidth(0); b.setPadding(dp(4),0,dp(4),0);
         b.setStateListAnimator(null); farbe(b,col); b.setOnClickListener(l); return b; }
     void farbe(Button b,int col){ farbe(b,col,12); }
-    void farbe(Button b,int col,int ecke){ android.graphics.drawable.GradientDrawable g=flaeche(col,ecke); if(col!=0) g.setStroke(dp(1),0x26ffffff);
-        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x55ffffff),g,flaeche(0xffffffff,ecke))); }
+    /** Aussehen eines Knopfs nach seiner Rolle: BLAU = Hauptaktion eines Blatts (Mint, dunkle Schrift), FELD = zweite Wahl (Glas), ROT = etwas Laufendes anhalten (gelb umrandet: Rot bleibt STOPP vorbehalten), 0 = nur Schrift.
+     *  ecke 10 steht fuer einen Reiter: Dort ist der gefuellte Knopf der gewaehlte und bekommt den Mint-Rand. Alle Knoepfe sind ganz rund. */
+    void farbe(Button b,int col,int ecke){ int art=col==0?Tastenbild.LEER:ecke==10?Tastenbild.REITER:col==BLAU?Tastenbild.AKTION:col==ROT?Tastenbild.HALT:Tastenbild.FELD;
+        b.setBackground(new Tastenbild(getResources().getDisplayMetrics().density,art)); b.setTextColor(art==Tastenbild.AKTION?Stil.AUF_MINT:0xffffffff); b.setTypeface(art==Tastenbild.AKTION?Schrift.STARK:Schrift.FETT); }
     int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density); }
     String version(){ try{ return getPackageManager().getPackageInfo(getPackageName(),0).versionName; }catch(Exception e){ return "?"; } }
     void nach(long ms, Runnable r){ new Thread(()->{ try{Thread.sleep(ms);}catch(Exception e){} r.run(); }).start(); }
 
     /** Oberflaeche an den Zustand anpassen. */
     void zeige(){ ui.post(this::frischeUI); }
-    void frischeUI(){ if(karte==null) return;
-        kScharf.setze(scharf?Symbol.OFFEN:Symbol.ZU,scharf?"Scharf":"Gesichert",scharf?0xffc77700:RundKnopf.GLAS,0xffffffff);
-        kFlug.setze(motoren?Symbol.LANDEN:Symbol.START,motoren?"Landen":"Start",RundKnopf.GLAS,motoren||scharf?0xffffffff:0x80ffffff);
+    void frischeUI(){ if(karte==null) return; final boolean fl=flach();
+        kScharf.setze(scharf?Symbol.OFFEN:Symbol.ZU,scharf?"Scharf":"Gesichert",scharf?Stil.WARN:RundKnopf.GLAS,0xffffffff);
+        kFlug.setze(motoren?Symbol.LANDEN:Symbol.START,motoren?"Landen":"Start",RundKnopf.GLAS,0xffffffff); float fa=motoren||scharf?1:0.5f; if(kFlug.getAlpha()!=fa) kFlug.setAlpha(fa);       // gesperrt, solange gesichert: halbe Deckkraft
         kVStick.setze(Symbol.STICK,joyStrom?"V-Stick an":"V-Stick",joyStrom?BLAU:RundKnopf.GLAS,0xffffffff);
         kFolgen.setze(Symbol.FOLGEN,"Folgen",sicht.an||sicht.programm!=null?BLAU:RundKnopf.GLAS,0xffffffff);
         kMission.setze(Symbol.ROUTE,"Mission",flieger.fliegt&&flieger.programm()==null?BLAU:RundKnopf.GLAS,0xffffffff);
         kKamera.setze(KSYM[kameraModus],KNAME[kameraModus],RundKnopf.GLAS,0xffffffff);
+        for(int i=0;i<3;i++){ int f=i==kameraModus?BLAU:RundKnopf.GLAS; if(kArt!=null) kArt[i].setze(KSYM[i],KNAME[i],f,0xffffffff); ((RundKnopf)kameraWahl.getChildAt(i)).setze(KSYM[i],KNAME[i],f,0xffffffff); }
         boolean mi=Rekorder.an(); long ms=mi?(Rekorder.uhrUs.getAsLong()-Rekorder.seitUs)/1000000:0; kMess.setze(Symbol.MESSEN,mi?String.format("%d:%02d",ms/60,ms%60):"Messen",mi?ROT:RundKnopf.GLAS,0xffffffff);
         if(filmt&&filmAb==0) filmAb=uhr(); if(!filmt) filmAb=0;
         ausloeser.setze(kameraModus==1||serie,filmt||serie); long s=filmAb==0?0:kamera.filmSek>0?kamera.filmSek:(uhr()-filmAb)/1000;
-        boolean ki=kInfo!=null&&linkAuf&&!joyStrom&&reiter<0&&!planer.offen()&&karte.getVisibility()!=View.VISIBLE&&folgen.leiste.getVisibility()!=View.VISIBLE; if(kInfo!=null&&ki!=(kInfo.getVisibility()==View.VISIBLE)) kInfo.setVisibility(ki?View.VISIBLE:View.GONE);
-        String kt=serie?"● "+serieZahl+" Fotos":filmt?String.format("● %02d:%02d",s/60,s%60):karteFrei>0&&!ki?String.format(java.util.Locale.GERMANY,"SD %.1f GB",karteFrei/1000.0):""; Sprache.setze(kameraText,kt);
+        final boolean voll=ansicht==ALLES, bild=ansicht==NUR_BILD; kAnsicht.setze(voll?Symbol.SCHIRM2:bild?Symbol.SCHIRM0:Symbol.SCHIRM1,"",RundKnopf.GLAS,0xffffffff);
+        sichtbar(kopf,!bild||leiste.kritisch()); sichtbar(schleier,kopf.getVisibility()==View.VISIBLE); sichtbar(links,!bild); sichtbar(daten,!bild); sichtbar(hilfe,!bild); sichtbar(rahmen,!bild);
+        if(fl){ sichtbar(kKamera,!bild); sichtbar(ausloeser,!bild); sichtbar(kameraText,!bild); sichtbar(kMess,!bild); if(bild) kameraWahl.setVisibility(View.GONE); }
+        boolean frei=linkAuf&&!joyStrom&&reiter<0&&!planer.offen()&&karte.getVisibility()!=View.VISIBLE, ki=voll&&frei&&(!fl&&getResources().getConfiguration().orientation!=android.content.res.Configuration.ORIENTATION_PORTRAIT||folgen.leiste.getVisibility()!=View.VISIBLE); if(ki!=(kInfo.getVisibility()==View.VISIBLE)) kInfo.setVisibility(ki?View.VISIBLE:View.GONE);
+        String kt=serie?"● "+serieZahl+" Fotos":filmt?String.format("● %02d:%02d",s/60,s%60):karteFrei>0?String.format(java.util.Locale.GERMANY,"%.1f GB",karteFrei/1000.0):""; kameraZeile(kt);
         if(joyStrom!=stickSicht){ stickSicht=joyStrom; padL.los(); padR.los(); padL.setVisibility(joyStrom?View.VISIBLE:View.GONE); padR.setVisibility(joyStrom?View.VISIBLE:View.GONE); if(joyStrom){ blattZu(); kameraWahl.setVisibility(View.GONE); } lage(); }
-        boolean ksich=zeigeKarte&&linkAuf&&!planer.offen()&&!joyStrom&&(kInfo!=null||reiter<0&&karte.getVisibility()!=View.VISIBLE); karteSichtbar=ksich;
+        boolean ksich=voll&&zeigeKarte&&linkAuf&&!planer.offen()&&!joyStrom&&(fl||reiter<0&&karte.getVisibility()!=View.VISIBLE); karteSichtbar=ksich;
         if(minikarte!=null&&ksich!=(minikarte.getVisibility()==View.VISIBLE)){ minikarte.setVisibility(ksich?View.VISIBLE:View.GONE); if(!ksich&&minikarte.gross) minikarte.setzeGross(false); }
-        if(waage!=null) waage.setVisibility(zeigeWaage&&linkAuf?View.VISIBLE:View.GONE);
+        if(waage!=null) waage.setVisibility(voll&&zeigeWaage&&linkAuf?View.VISIBLE:View.GONE);
+        if(!fl){ int rs=reiter>=0||bild?View.INVISIBLE:View.VISIBLE; if(rechts.getVisibility()!=rs){ rechts.setVisibility(rs); kapsel.setVisibility(rs); } sichtbar(kAnsicht,reiter<0&&!planer.offen()&&karte.getVisibility()!=View.VISIBLE); }       // das Blatt liegt am Tablet ueber der Kameragruppe
+        else if((kameraWahl.getVisibility()==View.VISIBLE)!=wahlOffen) lage();
+        final int lz=(reiter>=0?1:0)|(karte.getVisibility()==View.VISIBLE?2:0)|(planer.offen()?4:0)|(folgen.leiste.getVisibility()==View.VISIBLE?8:0); if(!fl&&(Sprache.nr!=sprachNr||lz!=lageZust)){ lageZust=lz; lage(); }       // Blatt, Rueckfrage, Planer oder Folgen-Leiste auf oder zu: Meldung, Leiste und grosse Karte ruecken       // andere Sprache: die Kapsel links wird breiter oder schmaler
+        milchglasTakt();
         leiste.invalidate(); daten.invalidate(); if(ki) kInfo.invalidate(); if(sicht.an) rahmen.invalidate(); if(minikarte!=null) minikarte.takt(); if(waage!=null&&waage.getVisibility()==View.VISIBLE) waage.invalidate(); if(reiter>=0) for(Runnable x:blattWerte) x.run(); }
+    private static void sichtbar(View v,boolean an){ int s=an?View.VISIBLE:View.INVISIBLE; if(v.getVisibility()!=s) v.setVisibility(s); }
+    /** Zeile unter dem Ausloeser: freier Speicher, oder mit rotem Punkt die laufende Aufnahme. */
+    private void kameraZeile(String kt){ String x=Sprache.t(kt); if(x.contentEquals(kameraText.getText())) return; if(x.startsWith("●")){ android.text.SpannableString q=new android.text.SpannableString(x); q.setSpan(new android.text.style.ForegroundColorSpan(Stil.ROT),0,1,0); kameraText.setText(q); } else kameraText.setText(x); }
+    /** Milchglas (Schalter unter Flug, Anzeige): dem System sagen, hinter welchen Glasflaechen es das Livebild weichzeichnen soll. Nur wenn sich etwas geaendert hat; ohne Android 17 geschieht nichts. */
+    private void milchglasTakt(){ if(!Milchglas.da()||!(bildFlaeche instanceof android.view.SurfaceView)) return; final boolean fl=flach(); glasListe.clear();
+        if(milchglas&&bildFlaeche.getWidth()>0){ bildFlaeche.getLocationInWindow(glasOrt); final int bx=glasOrt[0], by=glasOrt[1];
+            glasDazu(links,bx,by,fl?4:0,0,fl?4:0,0,fl?22:24); if(kapsel!=null) glasDazu(kapsel,bx,by,0,0,0,0,24); if(fl){ glasDazu(kKamera,bx,by,1,1,1,1,22); glasDazu(kMess,bx,by,1,1,1,1,22); }
+            if(fl){ glasDazu(daten,bx,by,76,0,4,0,14); if(!karteSichtbar||minikarte.gross) glasDazu(daten,bx,by,0,0,182,0,36); } else { float db=daten.getWidth()/getResources().getDisplayMetrics().density; boolean rund=db>=370; glasDazu(daten,bx,by,rund?152:0,8,0,0,18); if(rund&&(!karteSichtbar||minikarte.gross)) glasDazu(daten,bx,by,0,0,db-140,0,70); }
+            if(sockel!=null&&!planer.offen()) glasDazu(sockel,bx,by,36,0,36,Sockel.LICHT,18); glasDazu(folgen.leiste,bx,by,0,0,0,0,18); glasDazu(blatt,bx,by,0,0,0,0,fl?0:24); glasDazu(karte,bx,by,0,0,0,0,24); if(meldung.getAlpha()>0.5f) glasDazu(meldung,bx,by,0,0,0,0,18); }
+        long h=milchglas?1:0; for(float[] f:glasListe) for(float x:f) h=h*31+Float.floatToIntBits(x); if(h==glasStand) return; glasStand=h;
+        if(!Milchglas.setze((android.view.SurfaceView)bildFlaeche,glasListe,Milchglas.RADIUS*getResources().getDisplayMetrics().density)&&milchglas){ milchglas=false; sys("Milchglas geht auf diesem Gerät nicht"); } }
+    /** Eine sichtbare Glasflaeche melden: Ansicht, Ursprung des Livebilds, Abstaende der Flaeche vom Rand der Ansicht (links, oben, rechts, unten) und Eckradius, alles dp. */
+    private void glasDazu(View v,int bx,int by,float l,float o,float r,float u,float ecke){ if(v==null||v.getVisibility()!=View.VISIBLE||!v.isShown()||v.getWidth()==0) return; float D=getResources().getDisplayMetrics().density; v.getLocationInWindow(glasOrt);
+        glasListe.add(new float[]{glasOrt[0]-bx+l*D,glasOrt[1]-by+o*D,glasOrt[0]-bx+v.getWidth()-r*D,glasOrt[1]-by+v.getHeight()-u*D,ecke*D}); }
     long meldungMs=0;
     /** Anzeige 4x je Sekunde, unabhaengig vom Datenstrom. */
     final Runnable takt = new Runnable(){ public void run(){
@@ -1094,12 +1157,14 @@ public class MainActivity extends Activity {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         StickView(Context c, boolean links){ super(c); this.links=links; Sprache.sag(this,links?"Knüppel links: hoch, runter, drehen":"Knüppel rechts: vor, zurück, seitlich"); }
         @Override protected void onDraw(Canvas cv){
-            float d=getResources().getDisplayMetrics().density, x=getWidth()/2f, y=getHeight()/2f, ra=x-24*d;
-            p.setStyle(Paint.Style.FILL); p.setColor(0x40101418); cv.drawCircle(x,y,ra,p); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.6f*d); p.setColor(0x99ffffff); cv.drawCircle(x,y,ra,p);
-            String[] t=links?new String[]{"hoch","runter","↺","↻"}:new String[]{"vor","zurück","links","rechts"};
-            p.setStyle(Paint.Style.FILL); p.setColor(0xccffffff); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(12*d);
-            for(int i=0;i<4;i++) t[i]=Sprache.t(t[i]); cv.drawText(t[0],x,y-ra+20*d,p); cv.drawText(t[1],x,y+ra-12*d,p); if(links) p.setTextSize(20*d); cv.drawText(t[2],x-ra+(links?18:24)*d,y+(links?7:4)*d,p); cv.drawText(t[3],x+ra-(links?18:24)*d,y+(links?7:4)*d,p);
-            float cx=x+nx*(x-RAND*d), cy=y-ny*(y-RAND*d); p.setColor(pointer>=0?0xffffffff:0xd9ffffff); p.setShadowLayer(6*d,0,2*d,0x80000000); cv.drawCircle(cx,cy,32*d,p); p.clearShadowLayer(); }
+            float d=getResources().getDisplayMetrics().density, x=getWidth()/2f, y=getHeight()/2f, ra=x-24*d, an=x-RAND*d; boolean fest=pointer>=0;
+            p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0x4d0b1114); cv.drawCircle(x,y,ra,p); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f*d); p.setColor(0x80ffffff); cv.drawCircle(x,y,ra,p);
+            p.setStrokeWidth(d); p.setColor(0x26ffffff); cv.drawCircle(x,y,an,p); cv.drawLine(x-an,y,x+an,y,p); cv.drawLine(x,y-an,x,y+an,p);       // innerer Kreis = Anschlag
+            String o=Sprache.t(links?"hoch":"vor"), u=Sprache.t(links?"runter":"zurück"), li=links?"↺":Sprache.t("links"), re=links?"↻":Sprache.t("rechts");
+            p.setStyle(Paint.Style.FILL); p.setTypeface(Schrift.FETT); p.setColor(Stil.HELL); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(12*d); p.setShadowLayer(3*d,0,0,0xcc000000);
+            cv.drawText(o,x,y-ra+20*d,p); cv.drawText(u,x,y+ra-12*d,p); if(links) p.setTextSize(20*d); cv.drawText(li,x-ra+(links?18:24)*d,y+(links?7:4)*d,p); cv.drawText(re,x+ra-(links?18:24)*d,y+(links?7:4)*d,p);
+            float cx=x+nx*(x-RAND*d), cy=y-ny*(y-RAND*d); p.setColor(fest?0xffffffff:0xe0ffffff); p.setShadowLayer(6*d,0,2*d,0x80000000); cv.drawCircle(cx,cy,32*d,p); p.clearShadowLayer();
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f*d); p.setColor(fest?Stil.MINT:0x330b1114); cv.drawCircle(cx,cy,(fest?30.8f:26)*d,p); p.setStyle(Paint.Style.FILL); }
         @Override public boolean onTouchEvent(MotionEvent e){
             int act=e.getActionMasked();
             if(act==MotionEvent.ACTION_DOWN||act==MotionEvent.ACTION_POINTER_DOWN){ if(pointer<0){ pointer=e.getPointerId(e.getActionIndex()); set(e); removeCallbacks(halten); post(halten); } }
