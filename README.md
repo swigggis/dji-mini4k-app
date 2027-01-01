@@ -63,9 +63,10 @@ your own aircraft, at your own risk.
 
 ## Status (be honest about what has actually flown)
 
-**All releases, v5.0 to v5.5, are tested and working.** The current release is **v6.0**: a
+**All releases, v5.0 to v5.5, are tested and working.** The current release is **v6.0.1**: a
 new interface on top of the flight code of 5.5, which I left untouched (see
-[New in 6.0](#new-in-60)). I have not flown 6.0 yet. What I checked so far, I checked on an
+[New in 6.0](#new-in-60)). 6.0.1 fixes a crash of 6.0 on phones, so do not use 6.0 itself.
+I have not flown 6.0 or 6.0.1 yet. What I checked so far, I checked on an
 Android in tablet and phone size with the built-in simulator; the release notes list it. If
 you want the last version I have flown myself, take v5.5.
 
@@ -187,6 +188,9 @@ thresholds are exactly those of 5.5.
   the same, so it installs over 5.x with the same signing key.
 - **Frosted glass** (Flight → Display): only offered on Android versions that can blur the
   live view behind the panels, off by default. I have not measured it on a device yet.
+
+**6.0.1** fixes a crash: on a phone, 6.0 stopped with an error right at the start when the
+phone was held upright. Tablets were not affected. Only two layout functions changed for it.
 
 What did not change: of the 54 source files of 5.5, 43 are byte-identical in 6.0. In the
 other eleven I only changed drawing and layout, and two new files hold the colours and the
