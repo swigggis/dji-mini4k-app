@@ -65,11 +65,13 @@ your own aircraft, at your own risk.
 
 ## Status (be honest about what has actually flown)
 
-**All releases from v5.0 to v5.5 and the current v6.1 are tested and working.** v6.1 is the
+**All releases from v5.0 to v5.5 and v6.1 are tested and working.** The current v6.2 is v6.1
+plus low flight, which I have not flown yet and which is off until I switch it on (see
+[New in 6.2](#new-in-62)). v6.1 is the
 new interface of 6.0 on top of the flight code of 5.5 (see [New in 6.0](#new-in-60)), plus
 three small things I learned from the orbit flight of 1 Jan 2027 (see [New in 6.1](#new-in-61)).
 I have flown 6.1. I did not fly 6.0 and 6.0.1 themselves, and 6.0 crashes on phones at the
-start, so please take 6.1.
+start, so please take 6.1 or 6.2.
 
 On my Mini 4K the flown versions cover manual virtual sticks, photo and video missions, the follow modes with
 the camera tracking the subject, the short-video moves, the phone layout, the language
@@ -220,23 +222,9 @@ limit, and sends you to DJI Fly — it does not defeat the gate. Once released, 
   against the real aircraft after a test flight.
 - STOP (hover, pilot takes over) and LAND actions; wind watchdog.
 
-### New in 6.1
+### New in 6.2
 
-Three small things that come out of the [orbit flight check](#how-exact-was-that-orbit). The
-way the app flies is unchanged.
-
-- **Warnings before a photo mission starts.** The start question now tells me when the photo
-  format is 16:9 (4:3 uses the whole sensor) and when the exposure time is longer than 1/30 s
-  (the photos may be blurred). On that flight both were the case and I only saw it afterwards.
-- **Note for low missions.** Below 25 m the start question reminds me that the aircraft can
-  sink 1 to 2 m during a mission without the height readout showing it.
-- **The flight log now records where the camera points sideways.** The gimbal reports a yaw
-  angle next to its tilt. The app writes it into the log four times a second and at every
-  mission photo. I have not checked it against photos yet, so the app does not use it for
-  anything. The next photo flight will show whether it can be used to aim the camera better
-  at the start of an orbit.
-
-#### Added in the second build of 6.1: low flight (not flown yet)
+Low flight. **I have not flown it yet.** Everything else is 6.1.
 
 Someone on Reddit asked whether the drone can follow at 1 m height. Until now 3 m was the
 lowest. The Mini 4K has a sensor that looks down and reports the distance to the ground, so
@@ -266,14 +254,28 @@ drone model the numbers are worse: 0.43 m above rising ground, and with "Smaller
 closer than 1 m in 9 of 1200 runs, down to contact. A simulation is not a flight. I have
 not flown this, so treat it as untested.
 
+With low flight off, the app flies as 6.1 does: my flight simulation gives the same numbers
+as before. On the evening of 1 Jan 2027 this was on the release page for a short time as a
+second build of 6.1. I took that back, 6.1 is again the build I flew.
+
+### New in 6.1
+
+Three small things that come out of the [orbit flight check](#how-exact-was-that-orbit). The
+way the app flies is unchanged.
+
+- **Warnings before a photo mission starts.** The start question now tells me when the photo
+  format is 16:9 (4:3 uses the whole sensor) and when the exposure time is longer than 1/30 s
+  (the photos may be blurred). On that flight both were the case and I only saw it afterwards.
+- **Note for low missions.** Below 25 m the start question reminds me that the aircraft can
+  sink 1 to 2 m during a mission without the height readout showing it.
+- **The flight log now records where the camera points sideways.** The gimbal reports a yaw
+  angle next to its tilt. The app writes it into the log four times a second and at every
+  mission photo. I have not checked it against photos yet, so the app does not use it for
+  anything. The next photo flight will show whether it can be used to aim the camera better
+  at the start of an orbit.
+
 I have flown 6.1. Before the release I checked it in the simulator: the start question with and without the
 warnings in three languages, the start from an upright phone, and the update from 6.0.1.
-
-**Low flight came into 6.1 afterwards and is not flown yet.** On the evening of 1 Jan 2027 I
-replaced the 6.1 download with a second build (version code 29) that adds following down to
-1 m above the ground. It is off until I switch it on and hold a warning. With it off, the
-app flies as in the build I flew: my flight simulation gives the same numbers as before. The
-first build is still on the release page as `mini4k-bruecke-6.1-first-build.apk`.
 
 ### New in 6.0
 
