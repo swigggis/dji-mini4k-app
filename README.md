@@ -133,8 +133,8 @@ To be honest about the limits: between the second and the third shot of this cli
 the person, searched, and I had to select them again. Contrast and colour of this clip are
 raised, because the tablet was reflecting the sky.
 
-The clips are cut and carry no sound and no metadata. I covered one name on the map; nothing
-else is retouched. Map data © basemap.de / BKG (CC BY 4.0),
+The clips are cut and carry no sound and no metadata. I covered one name on the map and
+blurred the head and upper body of the person in the follow clip; nothing else is retouched. Map data © basemap.de / BKG (CC BY 4.0),
 © OpenStreetMap.
 
 ### How exact was that orbit?
