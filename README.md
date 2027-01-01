@@ -16,6 +16,8 @@ build of the app: the flight data come from the built-in simulator and the live 
 aerial photo, because I have not flown 6.0 yet. More screenshots are
 [further down](#screenshots).*</sub>
 
+**Want to see it fly first?** Two short clips of real flights are [further down](#see-it-fly).
+
 Up to 5.5 the app was called *Mini4K Bridge*. Since 6.0 it is **DUML 4K** with its own icon; it
 is the same app and the same package, so it installs as an update.
 
@@ -75,6 +77,9 @@ the camera tracking the subject, the short-video moves, the phone layout, the la
 pack, the adjustable battery stop, and what came with 5.3 and 5.4 (listed below). 5.1 and
 5.2 I flew on my Galaxy Tab A7 on 30 Dec 2026. New in 5.5 is the drone detection, and many
 people on Reddit told me that it works with their drones.
+On 1 Jan 2027 I flew two automatic orbit missions with 5.5 and measured afterwards from the
+photos how round the circles were: 15 and 31 cm off the ideal circle, see
+[See it fly](#see-it-fly).
 `docs/FIRST-FLIGHT.md` is the procedure I use for a first flight on a new device or after
 a larger update.
 
@@ -102,6 +107,61 @@ obstacle avoidance.
 telemetry. On-device detection (NanoDet-Plus, ONNX Runtime) ≈ 83–114 ms per frame on a
 Galaxy Tab A7; between detections a lightweight image tracker bridges the gap, giving
 13–17 evaluated frames/s.
+
+---
+
+## See it fly
+
+Two clips of real flights on 1 January 2027, **flown with a DJI Mini 4K** and filmed off my
+tablet with a phone. Real speed, no simulator. The app in the clips is **v5.5, so it still has
+the interface from before 6.0**. 6.0 changed the look, not the way the app flies.
+
+**Orbit mission.** The app flies 60 photo points around a bridge by itself. The map shows the
+planned points and the aircraft.
+
+![Orbit mission](docs/video/orbit-mission.gif)
+
+[Full clip, 24 s](docs/video/orbit-mission.mp4)
+
+**Following a person.** The app keeps the person in the picture, also while running and changing
+direction. I did not touch the sticks in these shots.
+
+![Following a person](docs/video/follow-person.gif)
+
+[Full clip, 36 s](docs/video/follow-person.mp4)
+
+To be honest about the limits: between the second and the third shot of this clip the app lost
+the person, searched, and I had to select them again. Contrast and colour of this clip are
+raised, because the tablet was reflecting the sky.
+
+The clips are cut and carry no sound and no metadata. I covered one name on the map and blurred
+the person's head; nothing else is retouched. Map data © basemap.de / BKG (CC BY 4.0),
+© OpenStreetMap.
+
+### How exact was that orbit?
+
+I measured it afterwards from the 96 photos of this flight (two orbits, app v5.5):
+
+| | Low orbit | High orbit |
+|---|---|---|
+| Photos | 60 in 408 s | 36 in 325 s |
+| Radius, from the photos | 50.19 m | 79.26 m |
+| Typical deviation from a perfect circle (standard deviation) | 15 cm | 31 cm |
+| Largest deviation | 45 cm | 68 cm |
+| Angle between photos | 5.99° ± 0.17° | 9.98° ± 0.11° |
+| Height reported by the barometer | 50.0 m, within 0.4 m | 70.0 m, within 0.4 m |
+| Height change according to the photos | −1.7 m | −1.1 m |
+| Camera aimed past the centre, on average | 2.1 m to the left | 2.6 m to the left |
+
+![Two automatic orbits](docs/flight-check-2027-01-01/orbits.png)
+
+Please keep the limits with the numbers. It was one flight on one day, in the open and with a
+clear sky. The 15 and 31 cm say how round the circles were, not how exact the position on the
+map is; that was not checked and is likely to be a few metres, as usual for this kind of GPS.
+The aircraft sank 1 to 2 m per orbit while the barometer stayed level, and at the start of the
+low orbit the camera pointed 9 to 10° left of the heading the aircraft reported. Method, data
+and the script to recompute everything are in
+[docs/flight-check-2027-01-01](docs/flight-check-2027-01-01/README.md).
 
 ---
 
@@ -450,7 +510,7 @@ app/        Android app source (package de.mini4k.bruecke), no Gradle
 planner/    standalone Leaflet mission planner (exports mission JSON)
 tools/      passive DUML analysis tools (Python) + opcode name table, scrub_dump.py
 dumps/      cleaned recordings of other drones (yours are welcome)
-docs/       PROTOCOL, FINDINGS, WIRING, FIRST-FLIGHT
+docs/       PROTOCOL, FINDINGS, WIRING, FIRST-FLIGHT, video clips, flight check of 1 Jan 2027
 BUILD.md    toolchain + build instructions
 fetch-deps.sh  downloads ONNX Runtime (MIT)
 ```

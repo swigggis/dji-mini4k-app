@@ -1,0 +1,20 @@
+Low orbit: 60 photos in 408 s, one every 6.9 s, path 310 m
+  radius from photos   50.19 m   (std 0.15, max 0.45 m)
+  radius from GPS      50.03 m   (std 0.09, max 0.23 m)
+  angle step           5.99 deg (std 0.17, max 0.42 deg)
+  barometer height     50.04 m   (std 0.15, max 0.36 m)
+  height change photos -1.70 m  (mean of last 3 minus first 3)
+  drone heading error  +0.19 deg (std 0.53, max 1.10 deg)
+  camera heading error -2.45 deg (std 2.39, max 8.44 deg), misses centre by -2.14 m (minus = left)
+  lean angle           mean 7.1 deg, max 11.1 deg
+
+High orbit: 36 photos in 325 s, one every 9.3 s, path 483 m
+  radius from photos   79.26 m   (std 0.31, max 0.68 m)
+  radius from GPS      79.05 m   (std 0.13, max 0.30 m)
+  angle step           9.98 deg (std 0.11, max 0.26 deg)
+  barometer height     70.01 m   (std 0.15, max 0.39 m)
+  height change photos -1.12 m  (mean of last 3 minus first 3)
+  drone heading error  -0.18 deg (std 0.42, max 0.86 deg)
+  camera heading error -1.89 deg (std 1.06, max 2.58 deg), misses centre by -2.62 m (minus = left)
+  lean angle           mean 8.7 deg, max 12.2 deg
+
