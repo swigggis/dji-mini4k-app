@@ -21,21 +21,58 @@ final class Sicht implements Verfolger.Welt {
     Sicht(MainActivity m){ this.m=m; android.content.SharedPreferences s=m.getSharedPreferences("verfolgung",0); werte.ausText(s.getString("werte",null)); art=Math.max(0,Math.min(5,s.getInt("art",1))); nachWerten(); }
 
     // ---- Einstellungen ----
-    void setze(String id,double x){ werte.setze(id,x); merke(); } void merke(){ nachWerten(); m.getSharedPreferences("verfolgung",0).edit().putString("werte",werte.alsText()).putInt("art",art).apply(); Rekorder.text('E',"werte "+art+" "+werte.alsText()); }
+    void setze(String id,double x){ werte.setze(id,x); merke(); if(id.equals("grafik")) grafikGestellt(x>=0.5); } void merke(){ nachWerten(); m.getSharedPreferences("verfolgung",0).edit().putString("werte",werte.alsText()).putInt("art",art).apply(); Rekorder.text('E',"werte "+art+" "+werte.alsText()); }
     private void nachWerten(){ Reserve.rest=(int)werte.g("rest"); Flieger.AKKU_MIN=(int)werte.g("autostopp"); }
 
+    // ---- Grafikchip (seit 6.3) ----
+    // Die Erkennung darf auf dem Grafikchip rechnen, wenn er dort richtig und schneller ist; das entscheidet Rechenwahl. Hier stehen das Vorbereiten, das Merken und der Absturzschutz:
+    // Solange Code des Grafiktreibers laufen kann, steht ein Merker im Speicher. Liegt er beim naechsten Start noch da, wurde die App dabei beendet; nach dem zweiten Mal bleibt der Grafikchip gesperrt.
+    private volatile Object erkenner; private volatile Rechenwahl wahl; private volatile boolean wagnis=false, grafikLief=false, grafikFertig=false; private volatile long griff=0; private volatile String grafikName="?"; private int standAlt=-1;
+    private android.content.SharedPreferences sp(){ return m.getSharedPreferences("verfolgung",0); }
+    private String abdruck(){ String v="?"; try{ v=m.getPackageManager().getPackageInfo(m.getPackageName(),0).versionName; }catch(Exception e){} return android.os.Build.FINGERPRINT+" "+v; }
+    String grafikText(){ Rechenwahl w=wahl; return w==null?"–":Rechenwahl.text(w.stand()); }
+    private synchronized void wage(){ if(wagnis) return; sp().edit().putString("gpu_wagnis",abdruck()).commit(); wagnis=true; }
+    /** Sauber zu Ende: App im Hintergrund, Erkennung aus oder der Grafikchip rechnet nicht mehr. */
+    synchronized void ruhe(){ if(!wagnis) return; wagnis=false; sp().edit().remove("gpu_wagnis").putInt("gpu_unsauber",0).apply(); }
+    private void grafikMerke(int stand){ String k=Rechenwahl.kurz(stand); if(!k.isEmpty()) sp().edit().putString("gpu_wahl",abdruck()+"="+k).apply(); }
+    private byte[] datei(String n) throws java.io.IOException { java.io.ByteArrayOutputStream o=new java.io.ByteArrayOutputStream(5000000); try(java.io.InputStream i=m.getAssets().open(n)){ byte[] b=new byte[65536]; int k; while((k=i.read(b))>0) o.write(b,0,k); } return o.toByteArray(); }
+    /** Beim Einschalten der Erkennung: einmal je Start der App den Grafikchip vorbereiten, wenn nichts dagegen spricht. */
+    private synchronized void grafikStart(){ Object e=erkenner; if(grafikLief||!(e instanceof Rechenwahl.Rechner)) return; final Rechenwahl.Rechner r=(Rechenwahl.Rechner)e; final Rechenwahl w=r.wahl(); wahl=w;
+        if(werte.g("grafik")<0.5){ w.sperre(Rechenwahl.AUS); return; } grafikLief=true; android.content.SharedPreferences s=sp(); final String ab=abdruck();
+        if(ab.equals(s.getString("gpu_wagnis",null))){ int n=s.getInt("gpu_unsauber",0)+1; s.edit().remove("gpu_wagnis").putInt("gpu_unsauber",n).commit(); Protokoll.i(MainActivity.TAG,"SICHT GPU App endete beim letzten Mal, waehrend der Grafikchip rechnete ("+n+")"); if(n>=2){ grafikMerke(Rechenwahl.ABSTURZ); m.sys("Grafikchip gesperrt: Die App wurde zweimal beendet, während er rechnete"); } }
+        String alt=s.getString("gpu_wahl",""); int frueher=alt.startsWith(ab+"=")?Rechenwahl.ausKurz(alt.substring(ab.length()+1)):Rechenwahl.OFFEN;
+        if(frueher!=Rechenwahl.OFFEN&&frueher!=Rechenwahl.GPU){ w.sperre(frueher); standAlt=frueher; Protokoll.i(MainActivity.TAG,"SICHT GPU bleibt aus: "+Rechenwahl.text(frueher)); return; }
+        if(griff!=0){ grafikFertig=true; w.neu(); w.bereit(); return; }
+        Thread t=new Thread(() -> { try { wage(); long t0=System.nanoTime(); String g=de.duml.Grafik.geraet(); if(g==null){ w.sperre(Rechenwahl.KEINER); grafikFertig=true; return; } grafikName=g.replace('|',' ');
+                final long h=de.duml.Grafik.oeffne(datei("nanodet_416x256.ncnn.param"),datei("nanodet_416x256.ncnn.bin"),416,256); if(h==0){ w.fehler="Netz lädt nicht"; w.sperre(Rechenwahl.FEHLER); grafikFertig=true; return; }
+                griff=h; Protokoll.i(MainActivity.TAG,String.format(java.util.Locale.ROOT,"SICHT GPU bereit: %s, vorbereitet in %.1f s",grafikName,(System.nanoTime()-t0)/1e9)); grafikFertig=true; r.grafik((ein,aus) -> de.duml.Grafik.rechne(h,ein,aus));
+            } catch(Throwable x){ Protokoll.i(MainActivity.TAG,"SICHT GPU geht nicht: "+x); w.fehler=String.valueOf(x); w.sperre(x instanceof UnsatisfiedLinkError?Rechenwahl.KEINER:Rechenwahl.FEHLER); grafikFertig=true; } },"grafik"); t.setPriority(Thread.MIN_PRIORITY); t.start(); }
+    /** Vor jedem Bild (Erkennungsthread): Merker setzen, solange der Grafikchip rechnen kann, und festhalten, was die Wahl ergeben hat. */
+    private void grafikTakt(){ Rechenwahl w=wahl; Object e=erkenner; if(w==null||!(e instanceof Rechenwahl.Rechner)) return; ((Rechenwahl.Rechner)e).imFlug(programm!=null); int z=w.stand(); boolean rechnet=w.rechnet();
+        if(rechnet) wage(); else if(grafikFertig) ruhe(); if(z==standAlt) return; int vor=standAlt; standAlt=z; java.util.Locale L=java.util.Locale.ROOT;
+        if(z==Rechenwahl.GPU){ Protokoll.i(MainActivity.TAG,String.format(L,"SICHT GPU uebernimmt: %s, %.0f ms gegen %.0f ms auf dem Prozessor, Abweichung %.4f / %.3f",grafikName,w.msGpu,w.msCpu,w.abwK,w.abwR)); m.sys("Erkennung rechnet jetzt auf dem Grafikchip"); }
+        else if(z==Rechenwahl.LANGSAMER) Protokoll.i(MainActivity.TAG,String.format(L,"SICHT GPU bleibt aus: %s braucht %.0f ms, der Prozessor %.0f ms, Abweichung %.4f / %.3f",grafikName,w.msGpu,w.msCpu,w.abwK,w.abwR));
+        else if(z==Rechenwahl.ANDERS){ Protokoll.i(MainActivity.TAG,String.format(L,"SICHT GPU rechnet anders: %s, Abweichung %.4f / %.3f",grafikName,w.abwK,w.abwR)); if(vor==Rechenwahl.GPU) m.sys("Erkennung zurück auf dem Prozessor: Der Grafikchip rechnet anders"); }
+        else if(z==Rechenwahl.FEHLER){ Protokoll.i(MainActivity.TAG,"SICHT GPU Fehler: "+w.fehler); if(vor==Rechenwahl.GPU) m.sys("Erkennung zurück auf dem Prozessor: Fehler am Grafikchip"); }
+        else if(z==Rechenwahl.KEINER) Protokoll.i(MainActivity.TAG,"SICHT GPU: kein Grafikchip nutzbar");
+        grafikMerke(z); }
+    /** Einstellung geaendert. Wieder auf Automatisch heisst: vergessen, was frueher herauskam, und neu messen. */
+    private void grafikGestellt(boolean auto){ Rechenwahl w=wahl; if(!auto){ if(w!=null) w.sperre(Rechenwahl.AUS); standAlt=Rechenwahl.AUS; ruhe(); grafikLief=false; return; }
+        sp().edit().remove("gpu_wahl").putInt("gpu_unsauber",0).apply(); grafikLief=false; standAlt=-1; if(w!=null) w.neu(); if(an&&sehen!=null) grafikStart(); }
+
     // ---- Erkennung ein/aus ----
-    synchronized void schalte(boolean ein){ if(ein==an) return; if(!ein&&programm!=null){ m.sys("Erst anhalten"); return; } an=ein; if(ein){ fehler=null; Thread t=new Thread(this::lauf,"sicht"); th=t; t.start(); } else { th=null; Sehen s=sehen; if(s!=null){ s.loese(); s.funde=new java.util.ArrayList<>(); s.spuren.leere(); } } }
-    void ende(){ an=false; th=null; kamera.shutdownNow(); }
+    synchronized void schalte(boolean ein){ if(ein==an) return; if(!ein&&programm!=null){ m.sys("Erst anhalten"); return; } an=ein; if(ein){ fehler=null; Thread t=new Thread(this::lauf,"sicht"); th=t; t.start(); } else { th=null; ruhe(); Sehen s=sehen; if(s!=null){ s.loese(); s.funde=new java.util.ArrayList<>(); s.spuren.leere(); } } }
+    void ende(){ an=false; th=null; kamera.shutdownNow(); ruhe(); }
 
     private void lauf(){ Thread ich=Thread.currentThread(); android.os.Process.setThreadPriority(2);
         try { if(sehen==null){ java.io.ByteArrayOutputStream o=new java.io.ByteArrayOutputStream(5000000); try(java.io.InputStream i=m.getAssets().open("nanodet_416x256.onnx")){ byte[] b=new byte[65536]; int n; while((n=i.read(b))>0) o.write(b,0,n); }
-                Erkenner.xnn=true; Sehen s=new Sehen(new Erkenner(o.toByteArray(),416,256,kerne>0?kerne:Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()/2))),werte); sehen=s; Protokoll.i(MainActivity.TAG,"SICHT Modell geladen"); }
+                Erkenner.xnn=true; Erkenner ek=new Erkenner(o.toByteArray(),416,256,kerne>0?kerne:Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()/2))); erkenner=ek; Sehen s=new Sehen(ek,werte); sehen=s; Protokoll.i(MainActivity.TAG,"SICHT Modell geladen"); }
         } catch(Throwable e){ Protokoll.e(MainActivity.TAG,"SICHT Modell",e); fehler="Erkennung startet nicht: "+e.getMessage(); an=false; m.sys(fehler); return; }
+        grafikStart();
         Bitmap b=Bitmap.createBitmap(BW,BH,Bitmap.Config.ARGB_8888); int[] px=new int[BW*BH]; int letzt=m.livebild.bilder, schlecht=0; final Sehen s=sehen;
         while(th==ich){ try {
                 int n=m.livebild.warte(letzt,500); if(n==letzt) continue; letzt=n; long t=m.livebild.letztesAn, t0=System.nanoTime(); s.schone=m.heiss; if(!kopiere(b)){ fehlbilder++; Thread.sleep(40); continue; }
-                b.getPixels(px,0,BW,0,0,BW,BH); msKopie+=((System.nanoTime()-t0)/1e6-msKopie)*0.1; s.bild(px,BW,BH,t); if(Rekorder.an()) try { Rekorder.text('B',schrieb(s,t)); } catch(RuntimeException e){ Rekorder.text('L',"FEHLER Schrieb "+e); } bilder++; if(bilder%100==0) Protokoll.i(MainActivity.TAG,String.format(java.util.Locale.ROOT,"SICHT MESS Erkennung %.0f ms, Bild %.0f ms, %.1f/s, Kopie %.0f ms, Decoder %.0f ms, fehl %d, Alter %d ms",s.msErk,s.msBild,s.jeSek,msKopie,m.livebild.decMs,fehlbilder,MainActivity.uhr()-t)); schlecht=0; if(th!=ich) break;
+                b.getPixels(px,0,BW,0,0,BW,BH); msKopie+=((System.nanoTime()-t0)/1e6-msKopie)*0.1; grafikTakt(); s.bild(px,BW,BH,t); if(Rekorder.an()) try { Rekorder.text('B',schrieb(s,t)); } catch(RuntimeException e){ Rekorder.text('L',"FEHLER Schrieb "+e); } bilder++; if(bilder%100==0) Protokoll.i(MainActivity.TAG,String.format(java.util.Locale.ROOT,"SICHT MESS Erkennung %.0f ms (%s), Bild %.0f ms, %.1f/s, Kopie %.0f ms, Decoder %.0f ms, fehl %d, Alter %d ms",s.msErk,wahl!=null&&wahl.stand()==Rechenwahl.GPU?"Grafikchip":"Prozessor",s.msBild,s.jeSek,msKopie,m.livebild.decMs,fehlbilder,MainActivity.uhr()-t)); schlecht=0; if(th!=ich) break;
                 String a=s.antwort; if(a!=null){ s.antwort=null; if(!a.contains("ausgewählt")) m.sys(a); } a=s.spuren.meldung; if(a!=null){ s.spuren.meldung=null; m.sys(a); }
                 if(buch.an){ List<Fundbuch.Eintrag> neu=buch.trage(s.spuren.sichtbar(t),s.lage.zu((t-werte.g("verzug"))/1000.0),s.lage.tx,la0,lo0,t); if(!neu.isEmpty()) m.sys(neu.size()==1?Fund.NAME[neu.get(0).art]+" "+neu.get(0).nr+" eingetragen":neu.size()+" Objekte eingetragen"); }
                 m.rahmen.postInvalidate(); if(m.heiss&&programm==null) Thread.sleep(Math.min(200,(System.nanoTime()-t0)/1000000));      // ohne Flugprogramm: halb so viel rechnen

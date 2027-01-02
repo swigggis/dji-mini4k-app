@@ -34,6 +34,7 @@ final class Werte {
         new Wert("Erkennung","autos","Autos, Busse, Lkw","",0,1,1,1,false,"",JANEIN),
         new Wert("Erkennung","tiere","Tiere","",0,1,1,1,false,"",JANEIN),
         new Wert("Erkennung","aehnlich","Wiedererkennen","%",20,60,5,35,false,"So stark darf das Aussehen abweichen. Niedriger ist strenger: lieber nachfragen als verwechseln."),
+        new Wert("Erkennung","grafik","Grafikchip","",0,1,1,1,false,"Automatisch: Die App misst beim Einschalten der Erkennung, ob Grafikchip oder Prozessor schneller rechnet, und nimmt den schnelleren. Aus und wieder Automatisch misst neu.","Aus","Automatisch"),
         new Wert("Zielverlust","verlust","Bei Zielverlust","",0,2,1,1,true,"Gebremst wird immer sofort. Danach: stehen bleiben, auf der Stelle umschauen oder denselben Weg zurückfliegen (ohne Livebild auf Rückkehrhöhe).","Schweben","Umschauen","Weg zurück"),
         new Wert("Zielverlust","suchzeit","Wartezeit","s",3,60,1,15,false,"So lange wartet oder sucht die Drohne, dann bekommt der Controller die Steuerung zurück."),
         new Wert("Sicherheit","minabstand","Mindestabstand","m",3,30,1,4,true,"Luftlinie zum Ziel. Kommt es näher, weicht die Drohne aus."),

@@ -16,6 +16,9 @@ cd "$HERE"
 LIB="$HERE/lib"
 [ -s "$LIB/ort-klassen.jar" ] || { echo "Missing $LIB/ort-klassen.jar - run ../fetch-deps.sh"; exit 1; }
 [ -s assets/nanodet_416x256.onnx ] || { echo "Missing assets/nanodet_416x256.onnx - see ../BUILD.md"; exit 1; }
+# Since 6.3: the same network for the graphics chip (ncnn over Vulkan). The prebuilt library is in gpu/, see gpu/README.md.
+GPU="$HERE/gpu/arm64-v8a/libduml_gpu.so"
+[ -s "$GPU" ] && [ -s assets/nanodet_416x256.ncnn.bin ] || { echo "Missing $GPU or assets/nanodet_416x256.ncnn.bin - see gpu/README.md"; exit 1; }
 OUT="$HERE/build"; rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$OUT/libstage/lib/arm64-v8a"
 
 echo "Step 1/7: compile resources (aapt2 compile)"
@@ -36,7 +39,7 @@ CLASSES=$(find "$OUT/classes" -name '*.class')
 
 echo "Step 5/7: classes.dex + native libs into APK"
 ( cd "$OUT/dex" && jar uf "$OUT/base.apk" classes.dex )
-cp "$LIB/arm64-v8a/"*.so "$OUT/libstage/lib/arm64-v8a/"
+cp "$LIB/arm64-v8a/"*.so "$GPU" "$OUT/libstage/lib/arm64-v8a/"
 ( cd "$OUT/libstage" && jar uf "$OUT/base.apk" lib )
 
 echo "Step 6/7: zipalign"

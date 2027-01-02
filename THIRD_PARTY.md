@@ -9,6 +9,21 @@ separate file that the app loads at run time; it stays under its own license (se
 - **NanoDet-Plus** detection model — `app/assets/nanodet_416x256.onnx`
   Apache-2.0. Upstream: RangiLyu/nanodet. COCO classes. Exported to ONNX.
 
+- **NanoDet-Plus for ncnn** — `app/assets/nanodet_416x256.ncnn.param`, `app/assets/nanodet_416x256.ncnn.bin`
+  Apache-2.0. The same model as above, converted with pnnx 20261020 for the graphics chip (since 6.3).
+
+- **ncnn 20261020** — linked into `app/gpu/arm64-v8a/libduml_gpu.so`
+  BSD-3-Clause. © 2017 Tencent. Upstream: github.com/Tencent/ncnn. Runs the detector on the
+  graphics chip over Vulkan. License text: `app/gpu/LICENSE-ncnn.txt`.
+
+- **glslang** — linked into `app/gpu/arm64-v8a/libduml_gpu.so` (it comes with the ncnn package)
+  BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0 and GPL-3.0 with the Bison exception, depending on the
+  file. © The Khronos Group and others. Upstream: github.com/KhronosGroup/glslang.
+  License text: `app/gpu/LICENSE-glslang.txt`.
+
+- **LLVM libc++** — linked into `app/gpu/arm64-v8a/libduml_gpu.so` (from the Android NDK r30)
+  Apache-2.0 with LLVM exception.
+
 - **Leaflet** — `planner/leaflet/`
   BSD-2-Clause. © Volodymyr Agafonkin / Leaflet contributors. Upstream: leafletjs.com.
   Used by the standalone mission planner for map display.

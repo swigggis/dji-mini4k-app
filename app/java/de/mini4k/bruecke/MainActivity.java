@@ -148,7 +148,7 @@ public class MainActivity extends Activity {
         try { unregisterReceiver(permReceiver); } catch (Exception e) {}
         sicht.ende(); planer.daten.ende(); if(minikarte!=null) minikarte.ende(); ui.removeCallbacks(takt); live.stopp(); livebild.stopp(); schliesse(); kamThread.shutdownNow(); befehle.shutdownNow(); if(ton!=null) ton.release(); waermeAus(); ortAus(); if(tts!=null){ try { tts.shutdown(); } catch(RuntimeException e){} tts=null; } if(vd!=null) sichereVd(); sichereBuch();
     }
-    @Override protected void onStop(){ super.onStop(); vorn=false; kipp.halt(); if(planer!=null) planer.merke(); flieger.anhalten("App nicht mehr im Vordergrund: angehalten."); if(joyStrom){ padL.los(); padR.los(); vstickAus("App nicht mehr im Vordergrund: Controller steuert"); } }
+    @Override protected void onStop(){ super.onStop(); vorn=false; sicht.ruhe(); kipp.halt(); if(planer!=null) planer.merke(); flieger.anhalten("App nicht mehr im Vordergrund: angehalten."); if(joyStrom){ padL.los(); padR.los(); vstickAus("App nicht mehr im Vordergrund: Controller steuert"); } }
     /** Zurueck schliesst Planer oder Blatt; die App selbst bleibt bei laufenden Motoren offen. */
     @Override public void onBackPressed(){ if(karte.getVisibility()==View.VISIBLE) karteZu(); else if(reiter>=0) blattZu(); else if(planer.offen()) planer.zu(); else if(motoren) sys("Im Flug bleibt die App offen"); else super.onBackPressed(); }
     @Override public void onWindowFocusChanged(boolean da){ super.onWindowFocusChanged(da); if(da) getWindow().getDecorView().setSystemUiVisibility(

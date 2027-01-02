@@ -604,6 +604,23 @@ Zielverlust|Target loss|Pérdida del objetivo|Perte de la cible|Perdita del sogg
 Sicherheit|Safety|Seguridad|Sécurité|Sicurezza|Segurança
 Messwerte|Readings|Mediciones|Mesures|Misure|Medições
 Rechenzeit je Erkennung|Compute time per detection|Tiempo por detección|Temps de calcul par détection|Tempo di calcolo per rilevamento|Tempo por detecção
+// ---- Grafikchip (seit 6.3) ----
+Erkennung rechnet auf|Detection runs on|La detección calcula en|La détection calcule sur|Il rilevamento calcola su|A detecção calcula em
+Grafikchip|Graphics chip|Chip gráfico|Puce graphique|Chip grafico|Chip gráfico
+Prozessor|Processor|Procesador|Processeur|Processore|Processador
+Grafikchip wird geprüft|graphics chip is being tested|se está probando el chip gráfico|puce graphique en cours de test|chip grafico in prova|chip gráfico em teste
+Grafikchip langsamer|graphics chip slower|chip gráfico más lento|puce graphique plus lente|chip grafico più lento|chip gráfico mais lento
+Grafikchip rechnet anders|graphics chip gives different results|el chip gráfico calcula distinto|la puce graphique calcule autrement|il chip grafico calcola diversamente|o chip gráfico calcula diferente
+Fehler am Grafikchip|graphics chip error|error del chip gráfico|erreur de la puce graphique|errore del chip grafico|erro no chip gráfico
+Grafikchip ausgeschaltet|graphics chip switched off|chip gráfico desactivado|puce graphique désactivée|chip grafico disattivato|chip gráfico desativado
+kein Grafikchip nutzbar|no usable graphics chip|ningún chip gráfico utilizable|aucune puce graphique utilisable|nessun chip grafico utilizzabile|nenhum chip gráfico utilizável
+Grafikchip gesperrt|graphics chip blocked|chip gráfico bloqueado|puce graphique bloquée|chip grafico bloccato|chip gráfico bloqueado
+Grafikchip gesperrt: Die App wurde zweimal beendet, während er rechnete|Graphics chip blocked: the app was closed twice while it was computing|Chip gráfico bloqueado: la app se cerró dos veces mientras calculaba|Puce graphique bloquée : l'app a été fermée deux fois pendant qu'elle calculait|Chip grafico bloccato: l'app è stata chiusa due volte mentre calcolava|Chip gráfico bloqueado: o app foi fechado duas vezes enquanto ele calculava
+Erkennung rechnet jetzt auf dem Grafikchip|Detection now runs on the graphics chip|La detección calcula ahora en el chip gráfico|La détection calcule maintenant sur la puce graphique|Il rilevamento ora calcola sul chip grafico|A detecção agora calcula no chip gráfico
+Erkennung zurück auf dem Prozessor|Detection back on the processor|Detección de vuelta en el procesador|Détection de retour sur le processeur|Rilevamento di nuovo sul processore|Detecção de volta no processador
+Der Grafikchip rechnet anders|The graphics chip gives different results|El chip gráfico calcula distinto|La puce graphique calcule autrement|Il chip grafico calcola diversamente|O chip gráfico calcula diferente
+Automatisch|Automatic|Automático|Automatique|Automatico|Automático
+Automatisch: Die App misst beim Einschalten der Erkennung, ob Grafikchip oder Prozessor schneller rechnet, und nimmt den schnelleren. Aus und wieder Automatisch misst neu.|Automatic: when detection is switched on, the app measures whether the graphics chip or the processor is faster and uses the faster one. Off and Automatic again measures anew.|Automático: al activar la detección, la app mide si el chip gráfico o el procesador calcula más rápido y usa el más rápido. Desactivar y volver a Automático mide de nuevo.|Automatique : à l'activation de la détection, l'app mesure si la puce graphique ou le processeur calcule plus vite et prend le plus rapide. Désactiver puis remettre Automatique refait la mesure.|Automatico: all'attivazione del rilevamento l'app misura se calcola più veloce il chip grafico o il processore e usa il più veloce. Disattivare e rimettere Automatico misura di nuovo.|Automático: ao ligar a detecção, o app mede se o chip gráfico ou o processador calcula mais rápido e usa o mais rápido. Desligar e voltar a Automático mede de novo.
 Ausgewertete Bilder|Images analysed|Imágenes analizadas|Images analysées|Immagini analizzate|Imagens analisadas
 # je Sekunde|# per second|# por segundo|# par seconde|# al secondo|# por segundo
 Decoder|Decoder|Decodificador|Décodeur|Decoder|Decodificador

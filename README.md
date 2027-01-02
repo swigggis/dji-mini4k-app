@@ -65,13 +65,16 @@ your own aircraft, at your own risk.
 
 ## Status (be honest about what has actually flown)
 
-**All releases from v5.0 to v5.5 and v6.1 are tested and working.** The current v6.2 is v6.1
+**All releases from v5.0 to v5.5 and v6.1 are tested and working.** The current v6.3 is v6.2
+with one addition: detection can run on the graphics chip of the phone if that is faster there.
+On my two devices it is not, so they stay on the processor as before (see
+[New in 6.3](#new-in-63)). I have not flown 6.3. v6.2 is v6.1
 plus low flight, which I have not flown yet and which is off until I switch it on (see
 [New in 6.2](#new-in-62)). v6.1 is the
 new interface of 6.0 on top of the flight code of 5.5 (see [New in 6.0](#new-in-60)), plus
 three small things I learned from the orbit flight of 1 Jan 2027 (see [New in 6.1](#new-in-61)).
 I have flown 6.1. I did not fly 6.0 and 6.0.1 themselves, and 6.0 crashes on phones at the
-start, so please take 6.1 or 6.2.
+start, so please take 6.1 or newer.
 
 On my Mini 4K the flown versions cover manual virtual sticks, photo and video missions, the follow modes with
 the camera tracking the subject, the short-video moves, the phone layout, the language
@@ -221,6 +224,43 @@ limit, and sends you to DJI Fly — it does not defeat the gate. Once released, 
 - A "Measure" recorder button that logs everything but video, to tune the controllers
   against the real aircraft after a test flight.
 - STOP (hover, pilot takes over) and LAND actions; wind watchdog.
+
+### New in 6.3
+
+Detection on the graphics chip, chosen by the app. **I have not flown 6.3.** The flight code is
+that of 6.2.
+
+I wanted cleaner following without carrying a laptop, and hoped the graphics chip of the phone
+would compute detection faster than the processor. So I built that in (ncnn over Vulkan next to
+ONNX Runtime) and measured. On my devices it is the other way round:
+
+| Device | Graphics chip | Processor | The app uses |
+|---|---|---|---|
+| Galaxy Tab A7 (Adreno 610) | 179 to 206 ms | 68 to 72 ms | processor |
+| Galaxy S9 (Mali-G72) | 99 ms | 32 ms | processor |
+
+So for me 6.3 changes nothing in flight, and I release it for devices where the graphics chip
+wins. The app finds that out by itself:
+
+- **It compares first.** Both compute the same pictures. The graphics chip is only used if it
+  gives the same result as the processor and is at least 15 % faster.
+- **It keeps checking.** Every 30th picture is computed by both. A difference or an error
+  switches back to the processor at once.
+- **Not in a flight program.** Nothing is compared and nothing switches to the graphics chip
+  while the drone follows or flies a mission.
+- **A crashing driver is blocked.** If the app ends twice while the graphics chip computes, the
+  app stops using it.
+- **Setting "Graphics chip"** in the follow sheet (tab "Values", group "Detection"): "Automatic" or
+  "Off". "Readings" shows what detection runs on.
+
+That the graphics chip takes over I have only seen in a test on the PC with a stand-in, not on a
+real device. The rules, the numbers and how to rebuild the library are in
+[`app/gpu/README.md`](app/gpu/README.md).
+
+A side result: on the Galaxy S9 detection takes 34 to 44 ms per picture in the app, on the
+Tab A7 75 to 100 ms. A phone with a faster processor helps more than the graphics chip.
+
+The APK is 8 MB larger (20.6 MB).
 
 ### New in 6.2
 
@@ -569,6 +609,7 @@ dumps/      cleaned recordings of other drones (yours are welcome)
 docs/       PROTOCOL, FINDINGS, WIRING, FIRST-FLIGHT, video clips, flight check of 1 Jan 2027
 BUILD.md    toolchain + build instructions
 fetch-deps.sh  downloads ONNX Runtime (MIT)
+app/gpu/    detection on the graphics chip: source, prebuilt library, how the app decides
 ```
 
 A note on language: this documentation is in English; the app's interface is written in

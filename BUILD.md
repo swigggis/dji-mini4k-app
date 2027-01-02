@@ -51,6 +51,11 @@ from Maven Central.
 The detection model `app/assets/nanodet_416x256.onnx` (NanoDet-Plus, Apache-2.0) **is**
 included so the build is otherwise self-contained.
 
+Since 6.3 the app can also run the detector on the graphics chip. The library for that,
+`app/gpu/arm64-v8a/libduml_gpu.so` (ncnn over Vulkan), **is** committed as a binary, together with
+its source, so the build needs no NDK. To rebuild it yourself see
+[`app/gpu/README.md`](app/gpu/README.md) and `app/gpu/build-native.sh` (Android NDK r30).
+
 ## 3. Build
 
 ```bash
@@ -76,7 +81,7 @@ for the accessory (because the app registers DJI's accessory filter strings). Al
 optionally tick "always open".
 
 - `minSdk` 24, `targetSdk` 34.
-- The app is arm64-only (the bundled ONNX Runtime libraries are `arm64-v8a`).
+- The app is arm64-only (the bundled ONNX Runtime libraries and `libduml_gpu.so` are `arm64-v8a`).
 - Root is optional and only used to auto-stop DJI Fly on launch; without it, close DJI Fly
   yourself.
 
